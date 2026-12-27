@@ -65,13 +65,15 @@ function needSigils() {
   if (SIG.on) return; SIG.on = true;
   document.head.append(h('script', { src: '/apps/vantage/sigil.js?v=1', onload: () => { SIG.ready = true; peopleSoon(); } }));
 }
+/* its inner lines are the colour behind it, so there's one for each colour */
 function sigilUrl(ship) {
-  if (ship in SIG.urls) return SIG.urls[ship];
+  const bg = shipColor(ship), key = ship + ' ' + bg;
+  if (key in SIG.urls) return SIG.urls[key];
   if (!/^~[a-z-]+$/.test(ship) || ![1, 2, 4].includes(ship.replace(/[~-]/g, '').length / 3)) return null;
   if (!SIG.ready) { needSigils(); return null; }
   let u = null;
-  try { u = URL.createObjectURL(new Blob([urbitSigil({ point: ship, size: 64, foreground: '#fff', background: 'transparent', space: 'default' }).replace('viewbox', 'viewBox')], { type: 'image/svg+xml' })); } catch { }
-  return SIG.urls[ship] = u;
+  try { u = URL.createObjectURL(new Blob([urbitSigil({ point: ship, size: 40, foreground: '#fff', background: bg, space: 'default' }).replace('viewbox', 'viewBox')], { type: 'image/svg+xml' })); } catch { }
+  return SIG.urls[key] = u;
 }
 const PICS = {}; // picture url -> false once it failed to load
 /* a picture's address, unless it isn't one or won't load */
