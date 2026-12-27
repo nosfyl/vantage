@@ -172,11 +172,13 @@ a:hover { text-decoration: underline; }
 .yarn .ship { font-family: var(--mono); font-size: 11px; color: var(--acc); }
 
 /* control centre */
-#cc { width: 300px; padding: 10px; display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
-.cct { background: var(--panel2); border: 1px solid var(--line); padding: 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.cct:hover { border-color: var(--line2); }
-.cct.on .ico { color: var(--acc); }
-.cct.wide { grid-column: span 2; cursor: default; }
+#cc { width: 300px; padding: 10px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+#cc .ph { margin: 0 -10px -10px; padding: 10px; border-top: 1px solid var(--line); border-bottom: 0; }
+#cc .row > input { min-width: 0; margin: 0; accent-color: var(--acc); }
+.cth { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-height: 118px; padding: 3px; margin: -3px; overflow-y: auto; }
+.cth button.th { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.cth .thp { height: 30px; border-radius: 6px; }
+.cth .thp .b { height: 4px; } .cth .thp .w { top: 8px; height: 15px; width: 56%; } .cth .thp .l { display: none; } .cth .thp .d { right: 4px; bottom: 4px; width: 7px; height: 7px; }
 .sw { width: 16px; height: 16px; border: 1px solid var(--line2); cursor: pointer; }
 .sw.on { outline: 1px solid var(--text); outline-offset: 1px; }
 .seg { display: flex; border: 1px solid var(--line2); }
@@ -435,8 +437,6 @@ body.framed.wall-isoline #wall canvas { display: none; }
 .mi:hover:not(:disabled) { background: rgba(var(--acc-rgb), .14); color: var(--text); }
 .mi:hover:not(:disabled) .ico { color: var(--acc); }
 .mi.danger:hover { background: rgba(255, 85, 85, .16); color: var(--bad); }
-.cct { border-radius: var(--r-box); background: var(--panel2); border-color: var(--line); }
-.cct:hover { border-color: var(--line2); }
 .sw { border-radius: 50%; border-color: var(--line2); }
 .sw.on { outline-color: var(--text); }
 .seg { border-radius: var(--r-ctl); overflow: hidden; border-color: var(--line2); }
@@ -511,7 +511,7 @@ table.t tr.on td { background: rgba(var(--acc-rgb), .1); }
 .f { border-bottom-color: var(--line); }
 .yarn { border-bottom-color: var(--line); }
 
-#cc .seg button { flex: 1 1 auto; min-width: 0; padding: 3px 2px; font-size: 10px; }
+#cc .seg button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 auto; min-width: 0; padding: 6px 4px; }
 
 /* ---- notifications, badges, pals, welcome ---- */
 .toast.rich { display: flex; align-items: center; gap: 9px; min-width: 280px; cursor: pointer; animation: tin .18s ease-out; }
@@ -736,13 +736,13 @@ body.mobile .msg-ppl .mhead { padding: 4px 4px 4px 12px; } body.mobile .pplr { m
 .msg { position: relative; }
 
 /* ================= touch (any size) ================= */
-button, .si, .mi, .task, .lt, .yarn, .cct, .tn, .mrow, .msec { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button, .si, .mi, .task, .lt, .yarn, .tn, .mrow, .msec { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #hdr, #bar, .lt, .wt, .wh, .menu, .tabs, .msec { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .menu { max-height: calc(100vh - 8px); overflow-y: auto; }
 /* nothing hides behind a hover */
 body.touch .wh .wb, body.touch .yarn .rd { opacity: 1; }
 body.touch .mtime-s { color: var(--faint); }
-body.touch :is(.btn, .hb, .task, .lt, .mi, .wb, .si, .mrow, .yarn, .cct, #start):active { background: rgba(var(--acc-rgb), .16); }
+body.touch :is(.btn, .hb, .task, .lt, .mi, .wb, .si, .mrow, .yarn, #start):active { background: rgba(var(--acc-rgb), .16); }
 
 /* ================= mobile =================
    one full-screen app at a time over a scrolling home page */
@@ -819,8 +819,6 @@ body.mobile .mi { padding: 11px 14px; font-size: 13px; }
 body.mobile .mi .k { display: none; }
 body.mobile .yarn { padding-top: 10px; padding-bottom: 10px; align-items: center; }
 body.mobile .ngh .wb, body.mobile .yarn .wb { display: grid; }
-body.mobile #cc .cct { min-height: 44px; }
-body.mobile #cc .cct.wide { flex-wrap: wrap; }
 body.mobile .seg button, body.mobile #cc .seg button { padding: 9px 4px; }
 body.mobile .sw { width: 24px; height: 24px; }
 body.mobile #launch { width: 100%; height: 100%; top: 0; left: 0; transform: none; border: 0; border-radius: 0; animation: none; }

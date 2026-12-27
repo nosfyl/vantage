@@ -1244,25 +1244,29 @@ async function markRead() {
   try { await post('/hark/seen'); S.hark = { yarns: [], n: 0 }; emit('hark'); setTimeout(loadHark, 1500); }
   catch { toast('Could not reach %hark', 'bad'); }
 }
+/* only what changes how the desktop looks. the rest has its own place: DND in the bell, the clock, animations and internet data in Settings */
 function ccPanel(btn) {
-  const p = S.L.prefs;
-  const tile = (ic, label, key) => h('div', { class: 'cct' + (p[key] ? ' on' : ''), onclick: () => { p[key] = !p[key]; applyPrefs(); saveLayout(); renderTray(); if (key === 'net') { emit('crypto'); emit('weather'); needData(); } ccPanel(btn); } }, icon(ic), h('span', null, label));
-  const el = h('div', { class: 'pop', id: 'cc' },
-    tile('grid', 'Widgets', 'widgets'),
-    tile('refresh', 'Seconds', 'seconds'),
-    tile('pulse', '24-hour', 'h24'),
-    tile('layers', 'Animations', 'motion'),
-    tile('sun', 'Light mode', 'light'),
-    h('div', { class: 'cct wide' }, h('span', { class: 'lbl', style: { width: '62px' } }, 'Accent'),
-      ACCENTS.map(c => h('span', { class: 'sw' + (SHUF.accent() === c ? ' on' : ''), style: { background: c }, onclick: () => { setAccent(c); applyPrefs(); saveLayout(); ccPanel(btn); } })),
-      h('input', { type: 'color', class: 'accin', value: SHUF.accent(), title: 'Any colour', style: { width: '20px', height: '18px', border: 0, background: 'none', padding: 0, cursor: 'pointer' }, oninput: e => { setAccent(e.target.value); applyPrefs(); }, onchange: () => saveLayout() })),
-    h('div', { class: 'cct wide' }, h('span', { class: 'lbl', style: { width: '62px' } }, 'Wall'),
-      h('div', { class: 'seg grow' }, WALLS.map(wl => h('button', { class: p.wall === wl ? 'on' : '', onclick: () => { setWall(wl); ccPanel(btn); } }, wl)))),
-    tile('moon', 'Do not disturb', 'dnd'),
-    tile('bolt', 'Outside data', 'net'),
-    h('div', { class: 'cct', onclick: () => { closePop(); widgetMenu(innerWidth / 2 - 100, 80); } }, icon('plus'), 'Add widget'),
-    h('div', { class: 'cct', onclick: () => { closePop(); openSys('settings'); } }, icon('gear'), 'Settings'));
-  popUnder(btn, el);
+  const p = () => S.L.prefs, el = h('div', { class: 'pop', id: 'cc' });
+  let made = true; // is there a visitor page yet?
+  const done = () => { applyPrefs(); renderWidgets(); renderTasks(); saveLayout(); emit('wall'); };
+  const seg = (name, opts, now, set) => h('div', { class: 'seg', role: 'group', 'aria-label': name }, opts.map(([v, l, ic]) => h('button', { class: v === now ? 'on' : '', 'aria-pressed': String(v === now), onclick: () => { if (v !== now) set(v); } }, ic ? icon(ic) : null, l)));
+  const draw = () => {
+    const q = p();
+    clear(el,
+      seg('Mode', [[false, 'Dark', 'moon'], [true, 'Light', 'sun']], !!q.light, v => { q.light = v; done(); }),
+      h('div', { class: 'cth', role: 'group', 'aria-label': 'Theme' }, [...THEMES, ...(S.L.themes || [])].map(t => { const on = sameLook(t, lookNow('')); return h('button', { class: 'th' + (on ? ' on' : ''), title: t.name, 'aria-label': t.name, 'aria-pressed': String(on), onclick: () => putOn(t, done) }, themeMini(t)); })),
+      seg('Wallpaper', WALLS.map(x => [x, WALLNAMES[x]]), q.wall, setWall),
+      wallNow() === 'image' ? h('div', { class: 'row' }, icon(q.light ? 'sun' : 'moon'),
+        h('input', { type: 'range', class: 'grow', min: 0, max: 90, title: q.light ? 'Lighten' : 'Darken', 'aria-label': (q.light ? 'Lighten' : 'Darken') + ' the wallpaper', value: q.wallDim === undefined ? 45 : q.wallDim, oninput: e => { p().wallDim = +e.target.value; paintWall(); }, onchange: () => saveLayout() }),
+        q.wall === 'shuffle' ? h('button', { class: 'btn', onclick: () => SHUF.next() }, icon('next'), 'Next') : null) : null,
+      h('div', { class: 'row' }, h('div', { class: 'acss grow' }, sw('Widgets', q.widgets, () => { q.widgets = !q.widgets; done(); })),
+        h('button', { class: 'btn ib', title: 'Add widget', onclick: () => { closePop(); widgetMenu(innerWidth / 2 - 100, 80); } }, icon('plus'))),
+      h('div', { class: 'ph' }, h('button', { class: 'btn', onclick: () => { closePop(); openSys('settings'); } }, icon('gear'), 'Settings'), h('span', { class: 'grow' }),
+        h('a', { class: 'btn', href: FRONT, target: '_blank', onclick: e => { closePop(); if (!made) { e.preventDefault(); openSys('visitors'); } } }, icon('pop'), 'Visitor page')));
+  };
+  draw(); popUnder(btn, el);
+  api('/front').then(f => { made = !!f; }, () => { });
+  const off = on('wall', () => { if (popEl !== el) off(); else if (!el.contains(document.activeElement) || document.activeElement.type !== 'range') draw(); });
 }
 function clockPanel(btn) {
   let off = 0;

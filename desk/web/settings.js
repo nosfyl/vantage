@@ -27,6 +27,17 @@ const plainWall = () => !['image', 'shuffle'].includes(S.L.prefs.wall);
 const lookNow = name => cleanTheme({ ...S.L.prefs, name });
 const sameLook = (a, b) => Object.keys(a).every(k => k === 'name' || k === 'wall' && !plainWall() || (k === 'loaders' ? [...a[k]].sort().join() === [...b[k]].sort().join() : a[k] === b[k]));
 function wearTheme(t) { const p = S.L.prefs, { name, wall, accent, loaders, ...rest } = t; Object.assign(p, rest, { loaders: [...loaders] }); setAccent(accent); if (plainWall()) p.wall = wall; }
+const themeMini = t => {
+  const bg = t.light ? '#e9eef1' : '#000', c = `rgb(${t.light ? LOADER.ink(hexRgb(t.accent)) : hexRgb(t.accent)})`, c2 = `rgb(${t.light ? LOADER.ink(hexRgb(t.accent2)) : hexRgb(t.accent2)})`, rad = CORNERS[t.corners] * 6 + 'px';
+  return h('span', { class: 'thp', style: { background: t.wall === 'none' ? bg : `radial-gradient(circle at 85% 90%, color-mix(in srgb, ${c2} 45%, ${bg}), transparent 60%), radial-gradient(circle at 10% 0%, color-mix(in srgb, ${c} 32%, ${bg}), transparent 55%), ${bg}` } },
+    h('i', { class: 'b', style: { background: `color-mix(in srgb, ${c} 16%, ${bg})` } }), h('i', { class: 'w', style: { borderColor: c, borderRadius: rad, background: `color-mix(in srgb, ${bg} ${t.solid}%, transparent)` } }, h('i', { class: 'l', style: { top: '8px', background: c } }), h('i', { class: 'l', style: { top: '16px', right: '14%', background: `color-mix(in srgb, ${c} 35%, ${bg})` } })), h('i', { class: 'd', style: { background: c2 } }));
+};
+/* wear a theme. a look that isn't saved anywhere can be had back */
+function putOn(t, done) {
+  const p = () => S.L.prefs, was = lookNow('was'), wall = p().wall, tint = p().wallTint, known = [...THEMES, ...(S.L.themes || [])].some(x => sameLook(x, was));
+  wearTheme(t); done();
+  if (!known) richToast('sys:settings', t.name, () => { wearTheme(was); p().wall = wall; p().wallTint = tint; done(); }, 'Undo');
+}
 
 VIEWS.settings = (root, w) => {
   const L = () => S.L, p = () => S.L.prefs;
@@ -84,17 +95,8 @@ VIEWS.settings = (root, w) => {
   };
 
   /* ---- themes and loaders ---- */
-  const mini = t => {
-    const bg = t.light ? '#e9eef1' : '#000', c = `rgb(${t.light ? LOADER.ink(hexRgb(t.accent)) : hexRgb(t.accent)})`, c2 = `rgb(${t.light ? LOADER.ink(hexRgb(t.accent2)) : hexRgb(t.accent2)})`, rad = CORNERS[t.corners] * 6 + 'px';
-    return h('span', { class: 'thp', style: { background: t.wall === 'none' ? bg : `radial-gradient(circle at 85% 90%, color-mix(in srgb, ${c2} 45%, ${bg}), transparent 60%), radial-gradient(circle at 10% 0%, color-mix(in srgb, ${c} 32%, ${bg}), transparent 55%), ${bg}` } },
-      h('i', { class: 'b', style: { background: `color-mix(in srgb, ${c} 16%, ${bg})` } }), h('i', { class: 'w', style: { borderColor: c, borderRadius: rad, background: `color-mix(in srgb, ${bg} ${t.solid}%, transparent)` } }, h('i', { class: 'l', style: { top: '8px', background: c } }), h('i', { class: 'l', style: { top: '16px', right: '14%', background: `color-mix(in srgb, ${c} 35%, ${bg})` } })), h('i', { class: 'd', style: { background: c2 } }));
-  };
-  const wear = t => {
-    const was = lookNow('was'), wall = p().wall, tint = p().wallTint, known = [...THEMES, ...(L().themes || [])].some(x => sameLook(x, was));
-    wearTheme(t); commit();
-    if (!known) richToast('sys:settings', t.name, () => { wearTheme(was); p().wall = wall; p().wallTint = tint; commit(); }, 'Undo');
-  };
-  const themeTile = (t, own) => { const on = sameLook(t, lookNow('')); return h('div', { class: 'th' + (on ? ' on' : '') }, h('button', { 'aria-pressed': String(on), title: t.name, onclick: () => wear(t) }, mini(t), h('span', { class: 'nm' }, t.name)),
+  const wear = t => putOn(t, commit);
+  const themeTile = (t, own) => { const on = sameLook(t, lookNow('')); return h('div', { class: 'th' + (on ? ' on' : '') }, h('button', { 'aria-pressed': String(on), title: t.name, onclick: () => wear(t) }, themeMini(t), h('span', { class: 'nm' }, t.name)),
     own ? h('button', { class: 'x', title: 'Delete ' + t.name, onclick: () => { const all = L().themes, i = all.indexOf(t); all.splice(i, 1); commit(); richToast('sys:settings', t.name + ' deleted', () => { L().themes.splice(i, 0, t); commit(); }, 'Undo'); } }, icon('x')) : null); };
   const keep = t => { const all = L().themes = L().themes || [], i = all.findIndex(x => x.name.toLowerCase() === t.name.toLowerCase()); i < 0 ? all.push(t) : all[i] = t; };
   const saveAs = name => { if (!name.trim()) return toast('Give it a name'); keep(lookNow(name)); commit(); };
