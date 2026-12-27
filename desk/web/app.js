@@ -168,7 +168,7 @@ async function installApp() {
 const SYS = {
   explorer: { title: 'Explorer', icon: 'layers', w: 980, h: 620 },
   center: { title: 'App Center', icon: 'store', w: 900, h: 600 },
-  monitor: { title: 'System Monitor', icon: 'pulse', w: 860, h: 600 },
+  monitor: { title: 'System Monitor', icon: 'pulse', w: 1080, h: 700 },
   settings: { title: 'Settings', icon: 'gear', w: 800, h: 580 },
 };
 /* the order people meet them in: talk, get apps, find things, yourself, the machine. settings
@@ -1585,17 +1585,66 @@ function seek(q) {
     FOUND.q = q; FOUND.by = by.filter(x => x[1].length); LAUNCH.draw();
   }, 160);
 }
+/* things to do from here. an app's come from the script its vantage.json names as "actions":
+   given what's typed, it says at once what that could do (see docs/APPS.md) */
+const DO = {}; // desk: { v, f }
+function loadActs() {
+  for (const [desk, path] of Object.entries(S.actions || {})) {
+    const d = S.byDesk[desk], v = d && d.hash; if (!d || !launchable(d) || DO[desk] && DO[desk].v === v) continue;
+    const me = DO[desk] = { v, f: null };
+    import(path + (path.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v || '')).then(m => { if (typeof m.default === 'function') me.f = m.default; if (LAUNCH) LAUNCH.draw(); }, e => { console.warn(`%${desk} actions:`, e); if (DO[desk] === me) delete DO[desk]; });
+  }
+}
+function ownActs(q) {
+  const out = [], low = q.toLowerCase(), one = low.length > 2 && !/\s/.test(low), p = S.L.prefs, tlon = !!S.byDesk.groups && typeof openConvo === 'function';
+  const dm = low.match(/^(dm|message|msg)(?:\s+(~?[a-z-]*))?(?:\s+([^]*))?$/), hi = low.match(/^hi\s+(~?[a-z-]+)$/), named = w => '~' + (w || '').replace(/^~/, '');
+  const near = (w, to) => PALS.list.map(x => x.ship).filter(x => x !== w && x.startsWith(w)).slice(0, 5).forEach(x => out.push({ icon: 'msg', title: to + ' ' + x, sub: '', fill: to.toLowerCase() + ' ' + x + (to === 'DM' ? ' ' : '') }));
+  if (dm && tlon) {
+    const to = named(dm[2]), text = dm[3] ? q.slice(-dm[3].length) : '';
+    if (isShip(to)) out.push({ icon: 'msg', title: 'Message ' + to, sub: text ? '“' + text + '”, ready to send' : '', run: () => { if (text) { const had = draftOf(to); keepDraft(to, had ? had + '\n' + text : text); emit('draft'); } openConvo(to); } });
+    else if (!text) { if (to === '~') out.push({ icon: 'msg', title: 'dm ~ship hello', sub: 'Write to someone', fill: 'dm ~' }); near(to, 'DM'); }
+  }
+  if (hi) { const to = named(hi[1]); if (isShip(to)) out.push({ icon: 'hand', title: 'Say hi to ' + to, sub: '', run: async () => { await post('/hi/' + to); return 'hi sent to ' + shortShip(to); } }); else near(to, 'Hi'); }
+  if (/^~/.test(low) && isShip(low) && tlon && low !== our()) out.push({ icon: 'msg', title: 'Message ' + low, sub: '', run: () => { openConvo(low); } });
+  if (!one) return out;
+  const look = () => { applyPrefs(); saveLayout(); emit('wall'); }, is = w => w.startsWith(low);
+  if (is('dark') && p.light || is('light') && !p.light) out.push({ icon: p.light ? 'moon' : 'sun', title: p.light ? 'Dark mode' : 'Light mode', sub: '', run: () => { p.light = !p.light; look(); } });
+  if (is('dnd') || is('do-not-disturb')) out.push({ icon: 'moon', title: p.dnd ? 'Turn off do not disturb' : 'Do not disturb', sub: '', run: () => { p.dnd = !p.dnd; saveLayout(); renderTray(); } });
+  for (const t of [...THEMES, ...(S.L.themes || [])]) if (t.name.toLowerCase().startsWith(low) && !sameLook(t, lookNow(''))) out.push({ icon: 'image', title: t.name, sub: 'Theme', run: () => putOn(t, () => { applyPrefs(); renderWidgets(); renderTasks(); saveLayout(); emit('wall'); }) });
+  return out;
+}
+/* [[desk or null, what it can do]]: sure things first, then what could be typed */
+function acts(q) {
+  if (q.length < 2) return [];
+  const out = ownActs(q).map(x => [null, x]);
+  for (const [desk, { f }] of Object.entries(DO)) {
+    if (!f || !S.byDesk[desk] || !launchable(S.byDesk[desk]) || !(S.actions || {})[desk]) continue;
+    let xs = []; try { xs = f(q); } catch (e) { console.warn(`%${desk} actions:`, e); }
+    for (const x of (Array.isArray(xs) ? xs : []).slice(0, 6)) if (x && typeof x.title === 'string' && (typeof x.run === 'function' || isLocal(x.url) || typeof x.fill === 'string')) out.push([desk, { title: str(x.title, 200), sub: str(x.sub, 200), run: x.run, url: x.url, fill: x.fill }]);
+  }
+  return out.sort((a, b) => !(a[1].run || a[1].url) - !(b[1].run || b[1].url));
+}
+async function act(desk, x) {
+  if (!x.run && !x.url) { const i = LAUNCH.inp; i.value = x.fill; LAUNCH.sel = 0; LAUNCH.draw(); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
+  closeLauncher();
+  if (!x.run) return openAt(desk, x.url);
+  const from = desk || 'sys:settings';
+  try {
+    const r = await x.run(), said = typeof r === 'string' ? r : r && str(r.said, 300); if (!said) return;
+    r.undo ? richToast(from, said, async () => { try { await r.undo(); } catch { toast('Could not undo that', 'bad'); } }, 'Undo') : desk ? richToast(desk, said, () => openApp(desk)) : toast(said, 'ok');
+  } catch (e) { toast((desk ? (appInfo(desk) || { title: desk }).title + ': ' : '') + (e && e.message || 'that didn’t work'), 'bad'); }
+}
 function openLauncher() {
   FOUND.q = '';
   if (LAUNCH) return closeLauncher();
   closePop();
-  const inp = h('input', { placeholder: 'Search apps and what’s in them, or ~ship to browse its apps', spellcheck: 'false', autocomplete: 'off' });
+  const inp = h('input', { placeholder: 'Search, or do something: timer 10m, dm ~ship', spellcheck: 'false', autocomplete: 'off' });
   const body = h('div', { class: 'lb' });
   const scrim = h('div', { id: 'scrim', onclick: closeLauncher });
   const el = h('div', { id: 'launch' }, h('div', { class: 'q' }, icon('search'), inp, h('span', { class: 'lbl' }, S.desks.filter(launchable).length + ' apps'), h('button', { class: 'wb lx', title: 'Close', onclick: closeLauncher }, icon('x'))), body);
   $('#work').append(scrim, el);
   $('#start').classList.add('on');
-  LAUNCH = { el, scrim, inp, body, sel: 0, flat: [] };
+  LAUNCH = { el, scrim, inp, body, sel: 0, flat: [] }; loadActs();
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
     const { sys, apps, off } = launchItems();
@@ -1613,12 +1662,21 @@ function openLauncher() {
     };
     LAUNCH.flat = [];
     clear(body);
+    const todo = acts(inp.value.trim()), doing = () => { // what's typed says what to do: that comes first. one word may as well be an app's name
+      if (todo.length) body.append(h('div', { class: 'lsec lbl' }, 'Do'));
+      for (const [desk, x] of todo.splice(0)) {
+        const go = () => act(desk, x), r = h('button', { class: 'lrow' + (x.run || x.url ? '' : ' maybe'), onclick: go }, desk ? appIcon(desk, 'sm') : icon(x.icon), h('span', { class: 'ell' }, x.title), h('span', { class: 'dim ell grow' }, x.sub));
+        LAUNCH.flat.push({ el: r, go }); body.append(r);
+      }
+    };
+    if (/\s/.test(q)) doing();
     const ship = q.match(/^~[a-z-]{3,}$/);
     if (ship) {
       const go = () => { closeLauncher(); openSys('center', { tab: 'get', ship: q }); };
       const r = h('button', { class: 'lrow', onclick: go }, icon('store'), h('span', null, 'Browse apps published by ', h('b', { class: 'mono' }, q)));
       LAUNCH.flat.push({ el: r, go }); body.append(r);
     }
+    if (q[0] === '~') doing();
     if (!q && S.L.recent.length) {
       const rec = S.L.recent.map(appInfo).filter(a => a && (a.sys || launchable(a.d))).slice(0, 8);
       if (rec.length) body.append(h('div', { class: 'lsec lbl' }, 'Recent'), h('div', { class: 'lgrid' }, rec.map(a => tile(a))));
@@ -1630,6 +1688,7 @@ function openLauncher() {
     if (O.length) body.append(h('div', { class: 'lsec lbl' }, 'Suspended'), h('div', { class: 'lgrid' }, O.map(a => {
       const t = tile(a); t.onclick = () => inspect(a.desk); return t;
     })));
+    doing();
     if (FOUND.q === q) for (const [desk, xs] of FOUND.by) {
       body.append(h('div', { class: 'lsec lbl' }, (appInfo(desk) || { title: desk }).title));
       for (const x of xs) {
@@ -1652,7 +1711,11 @@ function openLauncher() {
     const cols = Math.max(1, Math.floor(body.clientWidth / 100));
     const mv = d => { e.preventDefault(); LAUNCH.sel = clamp(LAUNCH.sel + d, 0, f.length - 1); f.forEach((x, i) => x.el.classList.toggle('sel', i === LAUNCH.sel)); f[LAUNCH.sel].el.scrollIntoView({ block: 'nearest' }); };
     if (e.key === 'ArrowRight') mv(1); else if (e.key === 'ArrowLeft') mv(-1);
-    else if (e.key === 'ArrowDown') mv(cols); else if (e.key === 'ArrowUp') mv(-cols);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { // a row at a time in lists, a line of tiles in grids
+      const d = e.key === 'ArrowDown' ? 1 : -1, row = i => f[i] && f[i].el.classList.contains('lrow'); let n = 1;
+      if (!row(LAUNCH.sel)) while (n < cols && f[LAUNCH.sel + d * n] && !row(LAUNCH.sel + d * n)) n++;
+      mv(d * n);
+    }
     else if (e.key === 'Enter') { e.preventDefault(); f[LAUNCH.sel].go(); }
   });
   draw();
@@ -1873,10 +1936,11 @@ async function loadAppWidgets(force) {
   let raw;
   try { raw = await api('/widgets'); } catch { if (!S.widgets) S.widgets = {}; return; }
   widgetsFor = key;
-  const out = {}; S.links = {}; S.search = {}; S.savers = {}; S.pub = {};
+  const out = {}; S.links = {}; S.search = {}; S.actions = {}; S.savers = {}; S.pub = {};
   for (const [desk, m] of Object.entries(raw || {})) {
     if (m && m.links === true) S.links[desk] = true;
     if (m && isLocal(m.search)) S.search[desk] = m.search;
+    if (m && isLocal(m.actions)) S.actions[desk] = m.actions;
     if (m && isLocal(m.public)) S.pub[desk] = m.public;
     if (m && isLocal(m.screensaver)) S.savers[desk] = m.screensaver;
     const ok = (Array.isArray(m && m.widgets) ? m.widgets : []).slice(0, 12).filter(x => {
@@ -2515,58 +2579,6 @@ function pollTreaties(s) { // → once they've answered, or haven't for half a m
   })().finally(() => { polling.delete(s); loadAllies(); }));
   return polling.get(s);
 }
-
-/* ---- system monitor ---- */
-VIEWS.monitor = root => {
-  const pane = h('div', { class: 'pane' });
-  root.append(pane);
-  const t0 = Date.now(), mem = memoryPanel();
-  const draw = () => {
-    const v = S.vitals;
-    if (!v) return clear(pane, busy());
-    const kpi = (l, val, sub, sp) => h('div', { class: 'kpi' }, h('div', { class: 'lbl' }, l), h('div', { class: 'v' }, val, sub ? h('small', null, ' ' + sub) : null), sp || null);
-    const up = Math.floor((Date.now() - t0) / 1000), at = scrollOf(pane);
-    clear(pane, h('div', { class: 'scroll' },
-      h('div', { class: 'kpis' },
-        kpi('Latency', NET.ok ? (NET.lat ?? '–') : '—', 'ms', spark(NET.hist, 120, 22)),
-        kpi('Peers', v.peers.toLocaleString()),
-        kpi('Desks', v.desksLive, '/ ' + v.desks),
-        kpi('Agents', v.agentsLive, '/ ' + v.agents),
-        kpi('OTA', v.desksSyncing, 'syncing' + (v.desksBlocked ? ` · ${v.desksBlocked} blocked` : '')),
-        kpi('Eyre', v.bindings, 'bindings'),
-        kpi('Notifications', S.hark.n),
-        kpi('Session', NET.authLost ? 'expired' : 'ok', '')),
-      h('div', { class: 'pad grid2' },
-        h('div', null,
-          h('div', { class: 'lbl sec' }, 'Identity'),
-          kvf('Ship', h('span', { class: 'row' }, h('span', { class: 'mono ell grow', title: v.ship }, v.ship), copyBtn(v.ship))),
-          kvf('Class', v.class),
-          kvf('Chain', h('span', { class: 'mono' }, v.chain.map(shortShip).join(' → '))),
-          kvf('Life · rift', h('span', { class: 'mono' }, v.life + ' · ' + v.rift)),
-          kvf('Ship time', new Date(v.now * 1000).toLocaleString())),
-        h('div', null,
-          h('div', { class: 'lbl sec' }, 'Kernel'),
-          kvf('Kelvin', h('span', { class: 'mono' }, v.kernel.join(', '))),
-          kvf('%base', h('span', { class: 'mono', title: v.baseHash }, shortHash(v.baseHash) + ' · rev ' + v.baseRev)),
-          kvf('Updates', v.baseSync ? h('span', { class: 'mono' }, 'from ' + v.baseSync) : h('span', { class: 'warn' }, 'no OTA source for %base')),
-          kvf('Page up', h('span', { class: 'mono' }, Math.floor(up / 3600) + 'h ' + pad2(Math.floor(up / 60) % 60) + 'm')))),
-      mem,
-      h('div', { class: 'pad', style: { paddingTop: 0 } }, h('div', { class: 'lbl sec' }, 'Desks')),
-      h('table', { class: 't mon' },
-        h('thead', null, h('tr', null, ['Desk', 'Status', 'Source', 'Agents', 'Hash'].map(x => h('th', null, x)))),
-        h('tbody', null, S.desks.map(d => h('tr', { style: { cursor: 'pointer' }, onclick: () => inspect(d.desk) },
-          h('td', null, h('span', { class: 'row' }, appIcon(d.desk, 'sm'), h('span', { class: 'mono' }, '%' + d.desk))),
-          h('td', null, zestChip(d)),
-          h('td', { class: 'mono dim' }, srcText(d)),
-          h('td', { class: 'mono' }, d.agents.map(a => h('span', { class: a.live ? '' : 'faint', style: { marginRight: '8px' } }, a.name))),
-          h('td', { class: 'mono faint', title: d.hash }, shortHash(d.hash))))))));
-    at();
-  };
-  const offs = [on('vitals', draw), on('desks', draw), on('hark', draw)];
-  draw();
-  const t = setInterval(loadVitals, 5000);
-  return () => { clearInterval(t); offs.forEach(f => f()); };
-};
 
 /* ---- settings ---- */
 /* ================= mobile ================= */

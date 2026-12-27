@@ -10,6 +10,7 @@ One file at the top of your desk, the same one that lists [widgets](WIDGETS.md).
 {
   "links": true,
   "search": "/apps/myapp/api/search",
+  "actions": "/apps/myapp/actions",
   "screensaver": "/apps/myapp/screensaver",
   "public": "/myapp"
 }
@@ -22,6 +23,31 @@ One file at the top of your desk, the same one that lists [widgets](WIDGETS.md).
 ```
 
 `url` must be a path on the same ship. Check `authenticated.req` before answering.
+
+**`actions`** is a script that lets people do things straight from the launcher: `timer 10m pasta`, `log curl 3x10 25`. Serve it as `text/javascript`. It's a module whose default export gets what was typed and returns what that could do, right away:
+
+```js
+export default q => {
+  const m = q.match(/^task (.+)$/i);
+  if (m) return [{ title: 'Add task: ' + m[1], sub: 'Inbox', run: async () => {
+    const r = await fetch('/apps/myapp/api/task', { method: 'POST', body: JSON.stringify({ text: m[1] }) });
+    if (!r.ok) throw Error('not saved');               // shown to the user
+    const { id } = await r.json();
+    return { said: 'Task added', undo: () => fetch('/apps/myapp/api/task/' + id, { method: 'DELETE' }) };
+  } }];
+  return 'task'.startsWith(q.toLowerCase()) ? [{ title: 'task call mum', sub: 'Add a task', fill: 'task ' }] : [];
+};
+```
+
+Each answer has a `title`, an optional `sub`, and one of:
+
+| | |
+|---|---|
+| `run` | Called when it's picked. Return nothing, a line to show, or `{ said, undo }` for a notice with an Undo button. |
+| `url` | A path on the same ship, opened in your app's window. Good for things you can find without asking the ship: Sextant does this for ships. |
+| `fill` | Not something to do yet: a hint, which puts this text in the box when picked. Offer one while the first word is still being typed. |
+
+Up to 6 are shown per app. It's called on every keystroke, so don't fetch before answering: start loading, and answer from what you have. Say exactly what will happen in `title`, since Enter does it. The script runs in Vantage's own page, so keep it small and don't touch the page. A new version is loaded when your desk changes. [Savor](https://github.com/nosfyl/savor/blob/main/desk/web/actions.js), [Iron](https://github.com/nosfyl/iron/blob/main/desk/web/actions.js) and [Sextant](https://github.com/nosfyl/sextant/blob/main/desk/web/actions.js) have one.
 
 **`links`** says that your addresses mean the same thing on every ship, because they name the ship that hosts the thing: `/apps/myapp/~zod/night-drive`. Then a link like that, on any ship's domain, opens in the reader's own copy of your app when they click it in Messages. Only set it if opening an address never changes anything.
 

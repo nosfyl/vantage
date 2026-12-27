@@ -235,6 +235,7 @@ function memoryPanel() {
       B('Measure', () => run(['mass']), 'mass'),
       B('Pack', () => run(r && r.report ? ['pack', 'mass'] : ['pack'], '|pack this ship? It stops responding until it finishes, usually under a minute.'), 'pack'),
       B('Meld', () => run(r && r.report ? ['meld', 'mass'] : ['meld'], '|meld this ship? It stops responding until it finishes, which can take minutes, and it needs spare memory on the machine.'), 'meld')),
+      r && r.report ? h('div', { class: 'mstack' }, [...r.report].filter(x => x.size > 0).sort((a, b) => b.size - a.size).map((x, i) => h('i', { title: x.name + ' ' + bytes(x.size), style: { flexGrow: x.size, opacity: Math.max(.25, 1 - i * .16) } }))) : h('div', { class: 'mstack none', title: 'Not measured yet' }, [...Array(28)].map(() => h('i'))),
       r && r.report ? h('div', { class: 'mtree' }, rows(r.report, 0, '', Math.max(...r.report.map(x => x.size)))) : null);
   };
   draw(); loadMem().then(draw).catch(() => { });

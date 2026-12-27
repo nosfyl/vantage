@@ -1333,6 +1333,7 @@ VIEWS.messages = (root, w, solo) => { // solo: only ever this conversation
       hidePicks(); ta.focus(); ta.setSelectionRange(at, at); if (!editing) keepDraft(dk, ta.value); grow();
     }
     ta.addEventListener('input', () => { if (!editing) keepDraft(dk, ta.value); grow(); look(); });
+    offs.push(on('draft', () => { if (!editing && ta.value !== draftOf(dk)) { ta.value = draftOf(dk); grow(); } })); // written from the launcher
     ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) hidePicks(); }, 150));
     ta.addEventListener('paste', e => { const ps = pictures((e.clipboardData && e.clipboardData.files) || []); if (ps.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addPics(ps); } });
     ta.addEventListener('keydown', e => {

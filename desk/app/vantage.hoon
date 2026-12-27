@@ -671,7 +671,7 @@
     ?:  =([~ %css] ext.rl)
       [(give (respond 'text/css' (file /web/widget/css))) state]
     [(give (respond 'text/javascript' (file /web/widget/js))) state]
-      [?(%settings %visitors %center %terminal %storage %idcard %files %feed %push %sw) ~]
+      [?(%settings %visitors %center %terminal %storage %idcard %files %feed %monitor %push %sw) ~]
     [(give (respond 'text/javascript' (file /web/[i.site]/js))) state]
       [%widgets %calendar ~]
     [(give (respond 'text/html' (file /web/widgets/calendar/html))) state]
