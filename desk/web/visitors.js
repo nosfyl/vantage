@@ -123,9 +123,23 @@ VIEWS.visitors = root => {
   const tint = async () => { const had = !!F.sigil || F.sigil === undefined, at = F.accent, u = await bakeSigil(at); if (at !== F.accent) return; F.sig = u; F.sigil = had ? u : null; await dressLink(F); };
   const colours = async () => { F.accent = SHUF.accent(); F.accent2 = p.accent2; F.light = !!p.light; await tint(); save(true); };
 
-  const appRow = (a, i) => h('div', { class: 'vap' }, h('span', { class: 'ai', style: { backgroundColor: a.color || '#26323e', backgroundImage: a.icon ? `url("${a.icon}")` : null } }, a.icon ? '' : (a.title || '?')[0].toUpperCase()),
-    h('input', { class: 'inp grow', value: a.title, 'aria-label': 'Name', oninput: e => { a.title = e.target.value || '?'; save(); } }), h('span', { class: 'mono faint ell', title: a.href }, a.href.replace(/^https?:\/\//, '')),
-    h('button', { class: 'wb', title: 'Move up', disabled: !i, onclick: () => { F.apps.splice(i - 1, 0, F.apps.splice(i, 1)[0]); save(true); } }, '↑'), h('button', { class: 'wb', title: 'Remove', onclick: () => { F.apps.splice(i, 1); save(true); } }, icon('x')));
+  /* a link's icon can be a ship's sigil, in a colour of its own */
+  let dress = null;
+  const wear = async (a, tile) => {
+    const q = (a.ship || '').trim().toLowerCase().replace(/^~?/, '~'), t = a.tint, u = isShip(q) ? await bakeSigil(t, q) : null;
+    if (gone || t !== a.tint || q !== (a.ship || '').trim().toLowerCase().replace(/^~?/, '~')) return; // changed meanwhile
+    if (u) a.icon = u; else if (q === '~') delete a.icon; else return;
+    tile.style.backgroundImage = a.icon ? `url("${a.icon}")` : ''; tile.textContent = a.icon ? '' : (a.title || '?')[0].toUpperCase(); save();
+  };
+  const appRow = (a, i) => {
+    const look = { style: { backgroundColor: a.color || '#26323e', backgroundImage: a.icon ? `url("${a.icon}")` : null } }, face = a.icon ? '' : (a.title || '?')[0].toUpperCase();
+    const tile = a.desk ? h('span', { class: 'ai', ...look }, face) : h('button', { class: 'ai', title: 'Icon', 'aria-expanded': String(dress === a), ...look, onclick: () => { dress = dress === a ? null : a; draw(); const x = $('.vas .inp', side); if (x) x.focus(); } }, face);
+    return [h('div', { class: 'vap' }, tile,
+      h('input', { class: 'inp grow', value: a.title, 'aria-label': 'Name', oninput: e => { a.title = e.target.value || '?'; save(); } }), h('span', { class: 'mono faint ell', title: a.href }, a.href.replace(/^https?:\/\//, '')),
+      h('button', { class: 'wb', title: 'Move up', disabled: !i, onclick: () => { F.apps.splice(i - 1, 0, F.apps.splice(i, 1)[0]); save(true); } }, '↑'), h('button', { class: 'wb', title: 'Remove', onclick: () => { F.apps.splice(i, 1); save(true); } }, icon('x'))),
+    dress === a ? h('div', { class: 'vap vas' }, h('input', { class: 'inp grow', placeholder: '~ship, for its sigil', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Ship', value: a.ship || '', oninput: e => { a.ship = e.target.value; a.tint = a.tint || F.accent; wear(a, tile); } }),
+      h('input', { type: 'color', title: 'Sigil colour', value: a.tint || F.accent, oninput: e => { a.tint = e.target.value; wear(a, tile); } })) : null];
+  };
   /* up to four links, typed freely: only whole ones are saved */
   let ln = null;
   const lnSave = () => { F.links = ln.map(x => readLink(x.kind, x.text)).filter(Boolean).map(l => ({ ...l, url: linkUrl(l) })); save(); };

@@ -1115,6 +1115,8 @@ body.mobile .acdx { width: 40px; height: 40px; }
 .vap { display: flex; align-items: center; gap: 7px; }
 .vap .ai { border-radius: 23%; width: 24px; height: 24px; }
 .vap .mono { max-width: 92px; font-size: 10px; }
+.vap button.ai { padding: 0; border: 0; }
+.vas { padding-left: 31px; }
 .vmore { display: flex; flex-wrap: wrap; gap: 5px; }
 body.mobile .vsd { width: 100%; border: 0; }
 body.mobile .vpv { display: none; }
