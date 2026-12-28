@@ -364,6 +364,34 @@ async function bannerNew(keys) {
     sysNote(title, body, 'msg:' + k, null, go);
   }
 }
+/* ---- direct messages in the header: one to one only, no groups of any kind ---- */
+const dmUnread = () => Object.entries(M.loud).reduce((a, [k, n]) => a + (kindOf(k) === 'dm' && isConvo(k) ? n : 0), 0);
+function dmTray() {
+  if (!M.ready || !S.byDesk.groups) return null;
+  const n = DMSHOWN = dmUnread();
+  return h('button', { class: 'hb', id: 'dmbtn', title: 'Direct messages', onclick: e => dmPanel(e.currentTarget) }, icon('msg'), n ? h('span', { class: 'badge' }, n > 99 ? '99+' : n) : null);
+}
+let DMSHOWN = null;
+on('msg', () => { if (barOn('dms') && (dmUnread() !== DMSHOWN || !$('#dmbtn'))) renderTray(); });
+function dmPanel(btn) {
+  const list = h('div', { class: 'plist' }), all = h('button', { class: 'btn', onclick: () => Object.keys(M.unread).filter(k => kindOf(k) === 'dm').forEach(markAllRead) }, icon('check'), 'Mark read');
+  const el = h('div', { class: 'pop', id: 'dms', style: { width: '320px' } }, h('div', { class: 'ph' }, h('span', { class: 'lbl grow' }, 'Direct messages')), list,
+    h('div', { class: 'ph', style: { borderTop: '1px solid var(--line)', borderBottom: 0 } }, h('button', { class: 'btn', onclick: () => { closePop(); openSys('messages'); } }, icon('msg'), 'Messages'), h('span', { class: 'grow' }), all));
+  const draw = () => {
+    const rec = k => (M.heads[k] || {}).recency || 0, un = k => M.unread[k] ? 1 : 0;
+    const ks = [...new Set([...M.dmInvites, ...M.dms])].sort((a, b) => invited(b) - invited(a) || un(b) - un(a) || rec(b) - rec(a)).slice(0, 10); // unread first, then the latest
+    all.hidden = !ks.some(un);
+    clear(list, ks.length ? ks.map(k => {
+      const x = M.heads[k], p = x && x.latest && norm(x.latest, ''), u = M.unread[k] || 0;
+      return h('div', { class: 'mrow' + (u ? ' un' : ''), title: k, onclick: () => { closePop(); if (invited(k)) openSys('messages'); else openConvo(k); } }, avatar(k, 'sm'),
+        h('div', { class: 'grow mt' }, h('div', { class: 'ml' }, h('span', { class: 'ell' }, convoTitle(k)), rec(k) ? h('span', { class: 'mago' }, ago(rec(k)).replace(/^\d+s$/, 'now')) : null),
+          h('div', { class: 'mp' }, invited(k) ? 'Wants to message you' : p ? (p.author === our() && p.kind !== '/chat/notice' ? 'You: ' : '') + plain(p.content) : '')),
+        u ? h('span', { class: 'mcount' + (M.loud[k] ? '' : ' q') }, u > 99 ? '99+' : u) : null);
+    }) : h('div', { class: 'empty' }, 'No direct messages'));
+  };
+  draw(); popUnder(btn, el);
+  const off = on('msg', () => { if (popEl === el) draw(); else off(); });
+}
 const msgUnreadTotal = () => Object.entries(M.loud).reduce((a, [k, n]) => a + (isConvo(k) ? n : 0), 0);
 const inClub = k => ((M.clubs[k] || {}).team || []).includes(our()), clubAsks = () => Object.keys(M.clubs).filter(k => !inClub(k) && ((M.clubs[k] || {}).hive || []).includes(our()));
 const invited = k => M.dmInvites.includes(k) || (kindOf(k) === 'club' && !!M.clubs[k] && !inClub(k));

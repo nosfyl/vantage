@@ -67,7 +67,11 @@ function diffView(a, b) {
 
 /* ---- commit: resolves with the new revision, or throws { message, why } ---- */
 async function errBody(r) { try { return await r.json(); } catch { return {}; } }
-async function commitJob(path, opt) {
+const commitJob = async (path, opt) => {
+  const d = path.split('/')[2], fin = job(`Saving to %${d}`, () => openSys('explorer', { desk: d, tab: 'history' }));
+  try { const r = await commitRun(path, opt); fin(); return r; } catch (e) { fin(e); throw e; }
+};
+async function commitRun(path, opt) {
   const r = await req(API + path, { method: 'POST', ...opt });
   if (r.status !== 202) {
     const j = await errBody(r), e = new Error(r.status === 409 ? 'Changed on the ship since you opened it: ' + (j.changed || []).map(showPath).join(', ') : r.status === 413 ? 'Too big (16 MB at most)' : r.status === 422 ? 'Not valid' : j.err || 'http ' + r.status);
@@ -201,10 +205,19 @@ function undoRev(d, df, n, done) {
 }
 
 /* ---- memory: |pack, |meld and the runtime's report ---- */
-const MEM = { rep: null, prev: null, busy: '', open: new Set(), last: '' };
-const memTotal = r => r && r.report ? r.report.reduce((n, x) => n + x.size, 0) : null;
-async function loadMem() { const r = await api('/mass'); if (r.report && MEM.rep && MEM.rep.when !== r.when) MEM.prev = memTotal(MEM.rep); MEM.rep = r; return r; }
+const MEM = { rep: null, busy: '', open: new Set(), last: '', more: false };
+// the report ends with the runtime's own summary rows, which count the parts again
+const MEM_SUMS = ['total marked', 'free lists', 'sweep', 'loom'];
+const memParts = r => r.report.filter(x => !MEM_SUMS.includes(x.name));
+const memSum = (r, name) => (r.report.find(x => x.name === name) || {}).size || 0;
+const memTotal = r => r && r.report ? memSum(r, 'total marked') || memParts(r).reduce((n, x) => n + x.size, 0) : null;
+async function loadMem() { const r = await api('/mass'); MEM.rep = r; emit('mem'); renderTray(); return r; }
+const SHIPJOBS = { pack: 'Packing memory', meld: 'Melding memory', mass: 'Measuring memory' };
 async function shipTask(act) {
+  const fin = job(SHIPJOBS[act] || act, () => openSys('monitor'));
+  try { await shipRun(act); fin(); } catch (e) { fin(e); throw e; }
+}
+async function shipRun(act) {
   const t0 = Date.now();
   await post('/ship/' + act);
   if (act === 'mass') { for (let i = 0; i < 240; i++) { await new Promise(r => setTimeout(r, i < 4 ? 400 : 1000)); try { if (!(await loadMem()).busy) return; } catch { } } throw new Error('no report yet'); }
@@ -227,16 +240,16 @@ function memoryPanel() {
       kids.length ? icon(op ? 'chevd' : 'chev') : h('span', { class: 'ico' }), h('span', { class: 'mono grow ell' }, x.name), h('span', { class: 'mbar' }, h('i', { style: { width: Math.max(1, x.size / top * 100) + '%' } })), h('span', { class: 'mono dim sz' }, bytes(x.size))), ...(op ? rows(kids, depth + 1, id, top) : [])] : [];
   });
   const draw = () => {
-    const r = MEM.rep, tot = memTotal(r), d = MEM.prev != null && tot != null ? tot - MEM.prev : 0;
-    clear(el, h('div', { class: 'row sec', style: { flexWrap: 'wrap' } }, h('span', { class: 'lbl' }, 'Memory'),
-      tot != null ? h('span', { class: 'mono', title: fmtDate(r.when) }, bytes(tot)) : null,
-      d ? h('span', { class: 'mono ' + (d < 0 ? 'ok' : 'warn') }, (d < 0 ? '−' : '+') + bytes(Math.abs(d))) : null,
-      MEM.last ? h('span', { class: 'mono dim' }, MEM.last) : null, h('span', { class: 'grow' }),
+    const r = MEM.rep, has = !!(r && r.report);
+    clear(el, h('div', { class: 'row sec' },
+      has ? h('div', { class: 'mstack grow' }, memParts(r).filter(x => x.size > 0).sort((a, b) => b.size - a.size).map((x, i) => h('i', { title: x.name + ' ' + bytes(x.size), style: { flexGrow: x.size, opacity: Math.max(.25, 1 - i * .16) } }))) : h('div', { class: 'mstack none grow', title: 'Not measured yet' }, [...Array(28)].map(() => h('i'))),
+      MEM.last ? h('span', { class: 'mono dim' }, MEM.last) : null,
       B('Measure', () => run(['mass']), 'mass'),
       B('Pack', () => run(r && r.report ? ['pack', 'mass'] : ['pack'], '|pack this ship? It stops responding until it finishes, usually under a minute.'), 'pack'),
-      B('Meld', () => run(r && r.report ? ['meld', 'mass'] : ['meld'], '|meld this ship? It stops responding until it finishes, which can take minutes, and it needs spare memory on the machine.'), 'meld')),
-      r && r.report ? h('div', { class: 'mstack' }, [...r.report].filter(x => x.size > 0).sort((a, b) => b.size - a.size).map((x, i) => h('i', { title: x.name + ' ' + bytes(x.size), style: { flexGrow: x.size, opacity: Math.max(.25, 1 - i * .16) } }))) : h('div', { class: 'mstack none', title: 'Not measured yet' }, [...Array(28)].map(() => h('i'))),
-      r && r.report ? h('div', { class: 'mtree' }, rows(r.report, 0, '', Math.max(...r.report.map(x => x.size)))) : null);
+      B('Meld', () => run(r && r.report ? ['meld', 'mass'] : ['meld'], '|meld this ship? It stops responding until it finishes, which can take minutes, and it needs spare memory on the machine.'), 'meld'),
+      h('button', { class: 'wb', title: MEM.more ? 'Hide parts' : 'Show parts', 'aria-expanded': String(MEM.more), disabled: !has, onclick: () => { MEM.more = !MEM.more; draw(); } }, icon(MEM.more ? 'chevd' : 'chev'))),
+      has && MEM.more ? h('div', { class: 'mtree' }, rows(memParts(r), 0, '', Math.max(...memParts(r).map(x => x.size))),
+        r.report.filter(x => x.size && MEM_SUMS.includes(x.name)).map(x => h('div', { class: 'mrw dim', style: { cursor: 'default' } }, h('span', { class: 'ico' }), h('span', { class: 'mono grow ell' }, x.name), h('span', { class: 'mono sz' }, bytes(x.size))))) : null);
   };
   draw(); loadMem().then(draw).catch(() => { });
   return el;

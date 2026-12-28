@@ -45,6 +45,7 @@ const P = {
   max: '<rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"/>',
   restore: '<path d="M8 8V5h11v11h-3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="5" y="8" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   pop: '<path d="M13 5h6v6M19 5l-8 8M17 14v5H5V7h5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  alert: '<path d="M12 4 2.500 20h19zM12 10v5M12 17v.6" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   info: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2"/>',
   pin: '<path d="M9 4h6l-1 6 3 3v1H7v-1l3-3zM12 14v6" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   gear: '<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke="currentColor" stroke-width="1.8"/>',
@@ -53,6 +54,7 @@ const P = {
   store: '<path d="M4 9h16l-1 11H5zM8 9V7a4 4 0 0 1 8 0v2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   term: '<path d="M4 5h16v14H4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m7 10 3 2-3 2M12 15h5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  log: '<path d="M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h7" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   folder: '<path d="M3 6h7l2 2h9v11H3z" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   file: '<path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   chev: '<path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -168,16 +170,16 @@ async function installApp() {
 const SYS = {
   explorer: { title: 'Explorer', icon: 'layers', w: 980, h: 620 },
   center: { title: 'App Center', icon: 'store', w: 900, h: 600 },
-  monitor: { title: 'System Monitor', icon: 'pulse', w: 1080, h: 700 },
+  monitor: { title: 'System Monitor', icon: 'pulse', w: 742, h: 632 },
   settings: { title: 'Settings', icon: 'gear', w: 800, h: 580 },
 };
 /* the order people meet them in: talk, get apps, find things, yourself, the machine. settings
    is always last, whatever else is moved */
-const SYSORDER = ['messages', 'chat', 'center', 'explorer', 'storage', 'idcard', 'visitors', 'terminal', 'monitor', 'settings'].map(k => 'sys:' + k), LAST = 'sys:settings';
+const SYSORDER = ['messages', 'chat', 'center', 'explorer', 'storage', 'idcard', 'visitors', 'terminal', 'log', 'monitor', 'settings'].map(k => 'sys:' + k), LAST = 'sys:settings';
 /* conversations pinned to Vantage (messages.js) sit after Vantage Chat */
 const sysOrder = () => { const o = [...SYSORDER]; o.splice(o.indexOf('sys:chat') + 1, 0, ...Object.keys(SYS).filter(k => SYS[k].convo).map(k => 'sys:' + k)); return o; };
 const ACCENTS = ['#8be9fd', '#50fa7b', '#ffb86c', '#ff79c6', '#bd93f9', '#ff5555', '#f1fa8c', '#eaeaea'];
-const WALLS = ['isoline', 'image', 'shuffle', 'none'];
+const WALLS = ['isoline', 'ship', 'image', 'shuffle', 'none'];
 const DEF_ACCENT = '#8be9fd';
 function defLayout() {
   return {
@@ -221,6 +223,7 @@ function dev() {
       : { windows: L.windows || [], geo: L.geo || {}, wpos: {} }; // the single layout from before screens
     delete L.windows; delete L.geo;
   }
+  if (d.mon !== 3) { d.mon = 3; if (d.geo) delete d.geo['sys:monitor']; for (const w of d.windows || []) if (w.kind === 'monitor') Object.assign(w, { w: SYS.monitor.w, h: SYS.monitor.h, mode: 'normal' }); } // it got much smaller
   d.geo = d.geo || {}; d.wpos = d.wpos || {}; d.windows = d.windows || [];
   return d;
 }
@@ -401,7 +404,7 @@ function unreadBy() {
 const yarnPlain = y => (y.con || []).map(c => typeof c === 'string' ? c : c.ship || c.emph || '').join('');
 function notify(y) {
   const desk = yarnDesk(y), p = S.L.prefs;
-  if (!isMuted(desk)) feedAdd(yarnPlain(y), 'note');
+  if (!isMuted(desk)) feedAdd(yarnPlain(y), 'note', 'note');
   if (p.dnd || isMuted(desk)) return;
   richToast(S.byDesk[desk] ? desk : 'sys:monitor', yarnText(y), () => openYarn(y), null, 7000);
   const a = appInfo(desk);
@@ -723,8 +726,61 @@ function place(w) {
   Object.assign(w.el.style, { left: x + 'px', top: y + 'px', width: ww + 'px', height: hh + 'px', zIndex: w.z });
   w.el.classList.toggle('max', w.mode === 'max');
   w.el.classList.toggle('snapped', w.mode !== 'normal' && w.mode !== 'max');
-  w.el.classList.toggle('min', !!w.min);
+  w.el.classList.toggle('min', !!w.min); w.el.classList.toggle('away', !isHere(w));
   const mb = $('.wb.mx', w.el); if (mb) clear(mb, icon(w.mode === 'max' ? 'restore' : 'max'));
+}
+/* workspaces: each screen has its own, up to nine, and a window is on one of them (w.ws).
+   the others stay loaded, just out of sight. phones show one window at a time: no spaces there */
+const SPACES = 9;
+const spaces = () => { const d = dev(); if (!d.spaces || !d.spaces.length) d.spaces = ['']; d.space = clamp(d.space | 0, 0, d.spaces.length - 1); return d.spaces; };
+const curSpace = () => { spaces(); return dev().space; };
+/* parts of the bars you can turn off, in Settings. new ones are on until you say so */
+const BARS = { taskbar: { spaces: 'Workspaces', log: 'Ship log', showdesk: 'Show desktop' }, header: { jobs: 'Running jobs', health: 'Ship warnings', dms: 'Direct messages', media: 'Now playing', pals: 'Pals', net: 'Connection', clock: 'Clock' } };
+const barOn = k => !S.L || !(S.L.prefs.barOff || []).includes(k);
+function setBar(k, on) {
+  const p = S.L.prefs; p.barOff = (p.barOff || []).filter(x => x !== k); if (!on) p.barOff.push(k);
+  if (k === 'spaces') { for (const w of WM.wins.values()) place(w); if (!WM.focus || !isHere(WM.focus)) focusWin(topWin()); }
+}
+function paintBars() { for (const [id, k] of [['#feed', 'log'], ['#mfeed', 'log'], ['#showdesk', 'showdesk'], ['#spaces', 'spaces']]) { const e = $(id); if (e) e.classList.toggle('off', !barOn(k)); } }
+const spacesOn = () => !inMobile() && barOn('spaces'); // off: every window is in sight, and remembers where it was
+const isHere = w => !spacesOn() || (w.ws | 0) === curSpace();
+const spaceName = i => spaces()[i] || 'Workspace ' + (i + 1);
+function goSpace(i, keep) { // keep: the caller focuses a window itself
+  if (!spacesOn()) return;
+  if (i === spaces().length && i < SPACES) spaces().push('');
+  if (i < 0 || i >= spaces().length || i === curSpace()) return;
+  closePop(); dev().space = i;
+  for (const w of WM.wins.values()) place(w);
+  if (!keep) focusWin(topWin());
+  renderTasks(); saveLayout();
+}
+function sendTo(w, i) {
+  if (i === spaces().length && i < SPACES) spaces().push('');
+  if (i < 0 || i >= spaces().length) return;
+  w.ws = i; place(w);
+  if (WM.focus === w && !isHere(w)) focusWin(topWin());
+  renderTasks(); saveLayout();
+}
+function dropSpace(i) { // its windows move next door
+  const at = curSpace(), next = at >= i ? Math.max(0, at - 1) : at;
+  for (const w of WM.wins.values()) if ((w.ws | 0) >= i && w.ws) w.ws--;
+  spaces().splice(i, 1); dev().space = next;
+  for (const w of WM.wins.values()) place(w);
+  focusWin(topWin()); renderTasks(); saveLayout();
+}
+function spaceMenu(i, x, y) {
+  menu(x, y, [
+    { head: spaceName(i) },
+    { label: 'Rename', icon: 'edit', on: () => { const n = window.prompt('Workspace name', spaces()[i]); if (n == null) return; spaces()[i] = n.trim().slice(0, 24); renderTasks(); saveLayout(); } },
+    { label: 'Close workspace', icon: 'x', disabled: spaces().length < 2, on: () => dropSpace(i) },
+  ]);
+  const r = popEl.getBoundingClientRect(); popEl.style.top = Math.max(4, y - r.height - 6) + 'px';
+}
+function renderSpaces() {
+  const box = $('#spaces'); if (!box || !S.L) return;
+  const at = curSpace(), full = new Set([...WM.wins.values()].map(w => w.ws | 0));
+  clear(box, spaces().map((n, i) => h('button', { class: 'wsb' + (i === at ? ' on' : '') + (full.has(i) ? ' full' : ''), 'data-i': i, title: `${spaceName(i)} (Alt Shift ${i + 1})`, 'aria-pressed': String(i === at), onclick: () => goSpace(i), oncontextmenu: e => { e.preventDefault(); spaceMenu(i, e.clientX, e.clientY); } }, n || i + 1)),
+    spaces().length < SPACES ? h('button', { class: 'wsb add', 'data-i': spaces().length, title: 'New workspace', onclick: () => goSpace(spaces().length) }, '+') : null);
 }
 function winTitle(w) {
   if (w.kind === 'app') { const a = appInfo(w.desk); return a ? a.title : w.desk; }
@@ -746,8 +802,9 @@ function openWin(spec) {
   }
   const w = Object.assign({
     id: rid(), mode: 'normal', min: false,
-    w: Math.min(s ? s.w : 1100, W - 40), h: Math.min(s ? s.h : 720, H - 30),
+    w: Math.min(s ? s.w : 1100, W - 40), h: Math.min(s ? s.h : 720, H - 30), ws: curSpace(),
   }, at, spec);
+  w.ws = clamp(w.ws | 0, 0, spaces().length - 1);
   w.z = ++WM.z;
   const titleEl = h('span', { class: 'ttl' }, winTitle(w));
   const subEl = h('span', { class: 'sub grow' });
@@ -826,6 +883,7 @@ function hookFrame(w, fr) {
 }
 function focusWin(w) {
   if (!w) { WM.focus = null; $$('.win.focused').forEach(e => e.classList.remove('focused')); renderTasks(); renderAppName(); if (inMobile()) renderMobile(); return; }
+  if (!isHere(w)) goSpace(w.ws, true);
   // already in front: every touch in a window comes through here, so change nothing
   if (WM.focus === w && !w.min && w.el.classList.contains('focused') && (inMobile() || +w.el.style.zIndex === WM.z)) return;
   if (w.min) { w.min = false; }
@@ -839,7 +897,7 @@ function focusWin(w) {
 }
 function topWin(except) {
   let best = null;
-  for (const w of WM.wins.values()) if (w !== except && !w.min && (!best || w.z > best.z)) best = w;
+  for (const w of WM.wins.values()) if (w !== except && !w.min && isHere(w) && (!best || w.z > best.z)) best = w;
   return best;
 }
 function minimize(w) { w.min = true; place(w); if (WM.focus === w) focusWin(inMobile() ? null : topWin(w)); renderTasks(); saveLayout(); }
@@ -882,7 +940,9 @@ function winMenu(w, x, y) {
       { label: 'Left half', on: () => snapTo(w, 'l'), k: 'drag ←' },
       { label: 'Right half', on: () => snapTo(w, 'r'), k: 'drag →' },
       { label: 'Top left / right', on: () => snapTo(w, 'tl') },
-      { label: 'Restore', on: () => snapTo(w, 'normal'), disabled: w.mode === 'normal' }]),
+      { label: 'Restore', on: () => snapTo(w, 'normal'), disabled: w.mode === 'normal' },
+      ...!spacesOn() ? [] : ['-', { head: 'Move to' }, ...spaces().map((n, i) => i === curSpace() ? null : { label: spaceName(i), on: () => sendTo(w, i), k: `Ctrl Alt Shift ${i + 1}` }),
+      spaces().length < SPACES ? { label: 'New workspace', icon: 'plus', on: () => sendTo(w, spaces().length) } : null]]),
     '-',
     { label: isPinned(appKey(w)) ? 'Unpin from taskbar' : 'Pin to taskbar', icon: 'pin', on: () => togglePin(appKey(w)) },
     { label: 'Minimize', icon: 'min', on: () => minimize(w) },
@@ -909,7 +969,8 @@ function dragStart(e, w) {
   const sx = e.clientX, sy = e.clientY;
   const [gx, gy, gw, gh] = geom(w);
   if (w.mode === 'normal') Object.assign(w, { x: gx, y: gy, w: gw, h: gh });
-  let moved = false, zone = null, ox = sx - gx, oy = sy - gy;
+  const from = { x: w.x, y: w.y, mode: w.mode, loose: w.loose };
+  let moved = false, zone = null, drop = null, ox = sx - gx, oy = sy - gy;
   document.body.classList.add('drag-on');
   const mv = ev => {
     if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
@@ -923,12 +984,15 @@ function dragStart(e, w) {
     const wr = $('#work').getBoundingClientRect();
     w.x = Math.round(ev.clientX - wr.left - ox); w.y = Math.round(ev.clientY - wr.top - oy);
     place(w);
-    zone = snapZone(ev.clientX, ev.clientY); showSnap(zone);
+    const on = document.elementFromPoint(ev.clientX, ev.clientY), over = on && on.closest('.wsb'); // let go over a workspace: it goes there
+    if (over !== drop) { if (drop) drop.classList.remove('drop'); drop = over; if (drop) drop.classList.add('drop'); }
+    zone = drop ? null : snapZone(ev.clientX, ev.clientY); showSnap(zone);
   };
   const up = () => {
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     document.body.classList.remove('drag-on'); showSnap(null);
-    if (zone) snapTo(w, zone); else if (moved) { rememberGeo(w); saveLayout(); }
+    if (drop) { drop.classList.remove('drop'); Object.assign(w, from); place(w); sendTo(w, +drop.dataset.i); }
+    else if (zone) snapTo(w, zone); else if (moved) { rememberGeo(w); saveLayout(); }
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
@@ -954,7 +1018,7 @@ function resizeStart(e, w, d) {
 function persistWindows() {
   dev().windows = [...WM.wins.values()].sort((a, b) => a.z - b.z).map(w => ({
     kind: w.kind, desk: w.desk, url: w.kind === 'app' ? w.url : undefined, opts: w.opts,
-    x: w.x, y: w.y, w: w.w, h: w.h, mode: w.mode, min: w.min, focus: WM.focus === w,
+    x: w.x, y: w.y, w: w.w, h: w.h, mode: w.mode, min: w.min, ws: w.ws | 0, focus: WM.focus === w,
   }));
 }
 
@@ -992,13 +1056,14 @@ function togglePin(k) {
 let dragKey = null, UNREAD = {};
 function renderTasks() {
   const box = $('#tasks'); if (!box || held('tasks', renderTasks)) return;
+  renderSpaces();
   UNREAD = unreadBy();
   if (typeof msgUnreadTotal === 'function') UNREAD['sys:messages'] = msgUnreadTotal();
   if (SYS.chat) UNREAD['sys:chat'] = M.loud[VCHAT.nest] || 0;
   for (const k in SYS) if (SYS[k].convo) UNREAD['sys:' + k] = M.loud[SYS[k].convo] || 0;
   const groups = new Map();
   for (const k of S.L.pinned) if (appInfo(k)) groups.set(k, []);
-  for (const w of [...WM.wins.values()].sort((a, b) => a.id < b.id ? -1 : 1)) {
+  for (const w of [...WM.wins.values()].filter(isHere).sort((a, b) => a.id < b.id ? -1 : 1)) {
     const k = appKey(w); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w);
   }
   const at = box.scrollLeft; let act = null;
@@ -1063,9 +1128,9 @@ function taskMenu(k, ws, x, y) {
 }
 function showDesktop() {
   if (inMobile()) return goHome();
-  const vis = [...WM.wins.values()].filter(w => !w.min);
+  const mine = [...WM.wins.values()].filter(isHere), vis = mine.filter(w => !w.min);
   if (vis.length) { vis.forEach(w => { w.min = true; place(w); }); focusWin(null); }
-  else [...WM.wins.values()].sort((a, b) => a.z - b.z).forEach(w => { w.min = false; place(w); focusWin(w); });
+  else mine.sort((a, b) => a.z - b.z).forEach(w => { w.min = false; place(w); focusWin(w); });
   saveLayout();
 }
 
@@ -1087,7 +1152,7 @@ function logoMenu(btn) {
     '-',
     { label: 'Open launcher', icon: 'grid', k: 'Ctrl K', on: openLauncher },
     { label: inMobile() ? 'Home' : 'Show desktop', icon: 'home', on: showDesktop },
-    { label: 'Close all windows', icon: 'x', on: () => [...WM.wins.values()].forEach(closeWin) },
+    { label: spaces().length > 1 && spacesOn() ? 'Close windows here' : 'Close all windows', icon: 'x', on: () => [...WM.wins.values()].filter(isHere).forEach(closeWin) },
     '-',
     { label: 'Reload Vantage', icon: 'refresh', on: () => location.reload() },
     { label: 'Log out', icon: 'power', danger: true, on: logout },
@@ -1106,21 +1171,75 @@ function appMenu(btn) {
   ], btn);
   winMenu(w, r.left, r.bottom + 2);
 }
+/* ---- jobs: things the ship is busy with that take a while. they show in the header until
+   they're done, then a moment longer; one that failed stays until you've looked ---- */
+const JOBS = [];
+function job(label, open) { // -> call it when it ends, with why if it failed
+  const j = { label, open, t0: Date.now(), end: 0, bad: '' }; JOBS.push(j); renderTray(); emit('jobs');
+  return why => {
+    if (j.end) return; j.end = Date.now(); j.bad = why ? String(why.message || why) : '';
+    renderTray(); emit('jobs'); if (!j.bad) setTimeout(() => dropJob(j), 5000);
+  };
+}
+function dropJob(j) { const i = JOBS.indexOf(j); if (i < 0) return; JOBS.splice(i, 1); renderTray(); emit('jobs'); }
+const jobTime = j => { const s = Math.round(((j.end || Date.now()) - j.t0) / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + pad2(s % 60) + 's'; };
+const jobMark = j => !j.end ? h('span', { class: 'spin' }) : icon(j.bad ? 'x' : 'check', j.bad ? 'bad' : 'ok');
+function jobTray() {
+  const j = JOBS.findLast(x => !x.end) || JOBS[JOBS.length - 1]; if (!j) return null;
+  return h('button', { class: 'hb', id: 'jobbtn', title: j.bad ? j.label + ' failed' : j.end ? j.label + ': done' : j.label, onclick: e => jobPanel(e.currentTarget) }, jobMark(j), h('span', { class: 'mono ell' }, j.label), JOBS.length > 1 ? h('span', { class: 'mono dim' }, '+' + (JOBS.length - 1)) : null);
+}
+function jobPanel(btn) {
+  const list = h('div', { class: 'plist' }), el = h('div', { class: 'pop', id: 'jobs', style: { width: '300px' } }, h('div', { class: 'ph' }, h('span', { class: 'lbl grow' }, 'Working on')), list);
+  const draw = () => clear(list, JOBS.length ? [...JOBS].reverse().map(j => h('div', { class: 'yarn' + (j.open ? '' : ' pal'), onclick: () => { if (!j.open) return; closePop(); if (j.end) dropJob(j); j.open(); } }, jobMark(j), h('span', { class: 'grow' }, j.label, j.bad ? h('div', { class: 'bad jwhy' }, j.bad) : null), h('span', { class: 't' }, jobTime(j)),
+    j.end ? h('button', { class: 'wb', title: 'Dismiss', onclick: e => { e.stopPropagation(); dropJob(j); } }, icon('x')) : null)) : h('div', { class: 'empty' }, 'Nothing running'));
+  draw(); popUnder(btn, el);
+  const off = on('jobs', () => { if (popEl === el) draw(); else off(); }), t = setInterval(() => { if (popEl === el) draw(); else { clearInterval(t); off(); } }, 1000);
+}
+/* ---- health: only there when something needs a look. the connection has its own light ---- */
+const HEALTH = { since: {}, t: 0 };
+const stopped = d => d.zest === 'live' ? d.agents.filter(a => !a.live).map(a => a.name) : [];
+function troubles(all) { // [{ k, text, sub, go, act }]. all: also what you've hidden
+  const out = [], now = Date.now(), quiet = S.L.prefs.quiet || [];
+  for (const d of S.desks) {
+    const name = (appInfo(d.desk) || {}).title || '%' + d.desk, st = stopped(d);
+    if (d.blocked) out.push({ k: 'block:' + d.desk, desk: d.desk, text: name, sub: 'holds up a kernel update', blocked: true });
+    if (st.length) out.push({ k: 'stop:' + d.desk + ':' + st.join(), desk: d.desk, text: name, sub: st.map(a => '%' + a).join(', ') + ' stopped', slow: true });
+  }
+  if (typeof MON !== 'undefined') { // grew by a quarter, and by 100 MB, in a week
+    const m = memTotal(MEM.rep), was = MON.back(6048e5), w = was && was.mem;
+    if (m && w && m > w * 1.25 && m - w > 1e8) out.push({ k: 'mem:' + Math.round(m / 2e8), text: 'Memory', sub: `up ${bytes(m - w)} since ${new Date(was.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, now ${bytes(m)}` });
+  }
+  // agents stop for a moment while their app updates: only what lasts counts
+  const seen = {}; let wait = 0;
+  for (const x of out) { seen[x.k] = HEALTH.since[x.k] || now; if (x.slow && now - seen[x.k] < 20e3) { x.early = true; wait = Math.max(wait, 20e3 - (now - seen[x.k])); } }
+  HEALTH.since = seen; clearTimeout(HEALTH.t); if (wait) HEALTH.t = setTimeout(renderTray, wait + 200);
+  return out.filter(x => !x.early && (all || !quiet.includes(x.k)));
+}
+function healthTray() {
+  const xs = troubles(); if (!xs.length) return null;
+  return h('button', { class: 'hb', id: 'healthbtn', title: xs.map(x => x.text + ' ' + x.sub).join('\n'), onclick: e => xs.every(x => x.blocked) ? otaPanel(e.currentTarget) : healthPanel(e.currentTarget) }, icon('alert', 'warn'), h('span', { class: 'mono warn' }, xs.length));
+}
+function healthPanel(btn) {
+  const list = h('div', { class: 'plist' }), el = h('div', { class: 'pop', id: 'health', style: { width: '320px' } }, h('div', { class: 'ph' }, icon('alert', 'warn'), h('span', { class: 'lbl grow' }, 'Needs a look')), list,
+    h('div', { class: 'ph', style: { borderTop: '1px solid var(--line)', borderBottom: 0 } }, h('button', { class: 'btn', onclick: () => { closePop(); openSys('monitor'); } }, icon('pulse'), 'System Monitor')));
+  const draw = () => clear(list, troubles().map(x => h('div', { class: 'yarn', onclick: () => { closePop(); if (x.blocked) otaPanel($('#healthbtn') || btn); else if (x.desk) inspect(x.desk); else openSys('monitor'); } }, appIcon(x.desk || 'sys:monitor', 'sm'), h('span', { class: 'grow' }, h('b', null, x.text), ' ' + x.sub),
+    h('button', { class: 'wb', title: 'Don’t show this again', onclick: e => { e.stopPropagation(); S.L.prefs.quiet = [...(S.L.prefs.quiet || []), x.k].slice(-40); saveLayout(); renderTray(); if (troubles().length) draw(); else closePop(); } }, icon('eyeoff')))));
+  draw(); popUnder(btn, el);
+}
 function renderTray() {
   const t = $('#tray'); if (!t || held('tray', renderTray)) return;
-  const v = S.vitals, p = S.L.prefs;
-  const blocked = S.desks.filter(d => d.blocked).length || (v && v.desksBlocked);
+  const p = S.L.prefs;
   const pon = palsOnline();
   const netCls = NET.authLost ? 'bad' : !NET.ok ? 'bad' : NET.lat > 800 ? 'warn' : 'ok';
-  clear(t, mediaTray(),
-    blocked ? h('button', { class: 'hb', title: `${blocked} desk(s) blocked on a kernel update`, onclick: e => otaPanel(e.currentTarget) }, icon('ota', 'warn'), h('span', { class: 'mono warn' }, blocked)) : null,
-    PALS.ok ? h('button', { class: 'hb', id: 'palbtn', title: 'Pals', onclick: e => palsPanel(e.currentTarget) }, icon('users'), palsKnown() ? h('span', { class: 'mono ' + (pon ? 'ok' : 'dim') }, pon) : null) : null,
-    h('button', { class: 'hb', id: 'netbtn', title: NET.authLost ? 'Session expired — log in again' : NET.ok ? `Ship reachable · ${NET.lat ?? '–'} ms` : 'Ship unreachable', onclick: e => netPanel(e.currentTarget) },
+  clear(t, barOn('media') ? mediaTray() : null,
+    barOn('jobs') ? jobTray() : null, barOn('health') ? healthTray() : null, barOn('dms') && typeof dmTray === 'function' ? dmTray() : null,
+    PALS.ok && barOn('pals') ? h('button', { class: 'hb', id: 'palbtn', title: 'Pals', onclick: e => palsPanel(e.currentTarget) }, icon('users'), palsKnown() ? h('span', { class: 'mono ' + (pon ? 'ok' : 'dim') }, pon) : null) : null,
+    !barOn('net') ? null : h('button', { class: 'hb', id: 'netbtn', title: NET.authLost ? 'Session expired — log in again' : NET.ok ? `Ship reachable · ${NET.lat ?? '–'} ms` : 'Ship unreachable', onclick: e => netPanel(e.currentTarget) },
       h('span', { class: 'dot ' + netCls }), h('span', { class: 'mono dim ms' }, NET.authLost ? 'login' : NET.ok ? (NET.lat ?? '–') + 'ms' : 'offline')),
     h('button', { class: 'hb', id: 'bellbtn', title: p.dnd ? 'Notifications · do not disturb' : 'Notifications', onclick: e => notifPanel(e.currentTarget) },
       icon(p.dnd ? 'moon' : 'bell'), (() => { const n = Object.values(unreadBy()).reduce((a, b) => a + b, 0); return n ? h('span', { class: 'badge' + (p.dnd ? ' z' : '') }, n > 99 ? '99+' : n) : null; })()),
     h('button', { class: 'hb', id: 'ccbtn', title: 'Control centre', onclick: e => ccPanel(e.currentTarget) }, icon('sliders')),
-    h('button', { class: 'hb', id: 'clkbtn', onclick: e => clockPanel(e.currentTarget) },
+    !barOn('clock') ? null : h('button', { class: 'hb', id: 'clkbtn', onclick: e => clockPanel(e.currentTarget) },
       h('span', { class: 'clk', id: 'mainclk' }, '')));
   tickClocks();
   if (NET.authLost && !$('#authban')) $('#work').prepend(h('div', { class: 'banner', id: 'authban', style: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 8900 } },
@@ -1259,6 +1378,7 @@ function ccPanel(btn) {
       wallNow() === 'image' ? h('div', { class: 'row' }, icon(q.light ? 'sun' : 'moon'),
         h('input', { type: 'range', class: 'grow', min: 0, max: 90, title: q.light ? 'Lighten' : 'Darken', 'aria-label': (q.light ? 'Lighten' : 'Darken') + ' the wallpaper', value: q.wallDim === undefined ? 45 : q.wallDim, oninput: e => { p().wallDim = +e.target.value; paintWall(); }, onchange: () => saveLayout() }),
         q.wall === 'shuffle' ? h('button', { class: 'btn', onclick: () => SHUF.next() }, icon('next'), 'Next') : null) : null,
+      q.wall === 'ship' ? h('div', { class: 'row' }, icon(q.light ? 'sun' : 'moon'), shipDim()) : null,
       h('div', { class: 'row' }, h('div', { class: 'acss grow' }, sw('Widgets', q.widgets, () => { q.widgets = !q.widgets; done(); })),
         h('button', { class: 'btn ib', title: 'Add widget', onclick: () => { closePop(); widgetMenu(innerWidth / 2 - 100, 80); } }, icon('plus'))),
       h('div', { class: 'ph' }, h('button', { class: 'btn', onclick: () => { closePop(); openSys('settings'); } }, icon('gear'), 'Settings'), h('span', { class: 'grow' }),
@@ -1342,6 +1462,7 @@ function applyPrefs() {
   applyTheme(SHUF.accent(), !!p.light);
   paintWall();
   $('#widgets').style.display = p.widgets ? '' : 'none';
+  paintBars();
   renderTray();
   if (inMobile()) renderMobile();
   SHUF.tick();
@@ -1353,7 +1474,13 @@ function paintWall() {
   b.classList.add('wall-' + wall);
   const pic = wall === 'image' && (p.wall === 'shuffle' ? SHUF.url() : p.wallUrl || (p.wallAt ? API + '/wall?v=' + p.wallAt : '')), dim = clamp(p.wallDim === undefined ? 45 : +p.wallDim, 0, 90) / 100, veil = p.light ? '233,238,241' : '0,0,0';
   $('#wall').style.backgroundImage = pic ? `linear-gradient(rgba(${veil},${dim}), rgba(${veil},${dim})), url("${pic.replace(/["\\\n]/g, encodeURIComponent)}")` : '';
-  WALL.run(wall === 'isoline' && !FRAMED && !SAVER.on, p.motion !== false && p.wallMove !== false);
+  liveWall(!SAVER.on);
+}
+/* the wallpapers that move: only the chosen one runs, and neither while nobody can see it */
+function liveWall(yes) {
+  const p = S.L.prefs, w = wallNow(), go = p.motion !== false && p.wallMove !== false;
+  WALL.run(yes && w === 'isoline' && !FRAMED, go);
+  if (typeof SHIPWALL !== 'undefined') SHIPWALL.run(yes && w === 'ship', go);
 }
 
 /* ================= sparkline ================= */
@@ -1748,6 +1875,10 @@ function globalKeys(e) {
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); openLauncher(); return; }
   if (e.key === 'Escape') { if (dropBack) dropBack(); else if (popEl) closePop(); else if (DIR) closeDir(); else if (LAUNCH) closeLauncher(); return; }
+  if (e.altKey && e.shiftKey && spacesOn()) {
+    const n = /^Digit[1-9]$/.test(e.code) ? +e.code[5] - 1 : k === 'pageup' ? curSpace() - 1 : k === 'pagedown' ? curSpace() + 1 : null;
+    if (n != null) { e.preventDefault(); if (n >= spaces().length && k === 'pagedown') return; if (e.ctrlKey) { if (WM.focus) sendTo(WM.focus, n); } else goSpace(n); return; }
+  }
   if (e.altKey && e.shiftKey && WM.focus) {
     const w = WM.focus, m = { arrowleft: 'l', arrowright: 'r', arrowup: 'max', arrowdown: 'normal' }[k];
     if (m) { e.preventDefault(); snapTo(w, m); }
@@ -1790,11 +1921,11 @@ const SAVER = (() => {
     const fr = h('iframe', { src: url, tabindex: -1, title: 'Screensaver' }), me = el = h('div', { id: 'saver', tabindex: -1 }, fr);
     fr.addEventListener('load', () => { let ok = false; try { ok = fr.contentWindow.location.pathname === new URL(url, location.origin).pathname; } catch { } if (ok) me.classList.add('on'); else if (el === me) stop(); }); // the login page, say
     document.body.append(el); el.focus({ preventScroll: true });
-    setTimeout(() => { if (el === me) WALL.run(false, false); }, 1500); // nobody can see it
+    setTimeout(() => { if (el === me) liveWall(false); }, 1500); // nobody can see it
   }
   function stop() {
     if (!el || going) return; going = true; const me = el, back = was;
-    me.classList.remove('on'); me.classList.add('out'); WALL.run(wallNow() === 'isoline' && !FRAMED, S.L.prefs.motion !== false && S.L.prefs.wallMove !== false);
+    me.classList.remove('on'); me.classList.add('out'); liveWall(true);
     setTimeout(() => { me.remove(); if (el === me) el = null; if (back && back.isConnected && back !== document.body) back.focus({ preventScroll: true }); }, 450); // still there to catch the click
   }
   watch(document);
@@ -2275,7 +2406,7 @@ function deskMenu(e) {
     { label: inMobile() ? 'Home' : 'Show desktop', icon: 'home', on: showDesktop },
     '-',
     { head: 'Wallpaper' },
-    ...WALLS.map(w => ({ label: w[0].toUpperCase() + w.slice(1), on: () => setWall(w) })),
+    ...WALLS.map(w => ({ label: (w === S.L.prefs.wall ? '✓ ' : '') + WALLNAMES[w], on: () => setWall(w) })),
     SHUF.url() && S.L.prefs.wall === 'shuffle' ? { label: 'Next picture', icon: 'next', on: () => SHUF.next() } : null,
     '-',
     { label: 'Settings', icon: 'gear', on: () => openSys('settings') },
@@ -2548,14 +2679,15 @@ function codeBlock(text, path) {
 /* ---- installing, and what other ships publish (center.js shows it) ---- */
 const GETTING = new Set(); // '~ship/desk' while it installs
 async function install(s, d, then) { // then: once it's running
-  const k = s + '/' + d, end = () => { GETTING.delete(k); emit('treaty'); };
+  const fin = job(`Installing %${d}`, () => S.byDesk[d] ? inspect(d) : openSys('center', { tab: 'get', ship: s }));
+  const k = s + '/' + d, end = why => { GETTING.delete(k); emit('treaty'); fin(why); };
   GETTING.add(k); emit('treaty');
   try { await post(`/install/${s}/${d}`); toast(`Installing %${d} from ${s}…`, 'ok'); }
-  catch (e) { end(); return toast('Install failed: ' + e.message, 'bad'); }
+  catch (e) { end(e); return toast('Install failed: ' + e.message, 'bad'); }
   let n = 0; const t = setInterval(async () => {
     await loadDesks(); n++;
     const x = S.byDesk[d], up = x && x.zest === 'live';
-    if ((up && x.docket && ['glob', 'site'].includes(x.docket.chad)) || n > 40) { clearInterval(t); end(); if (up) then ? then() : toast(`%${d} installed`, 'ok'); else if (then) toast(`%${d} hasn’t arrived from ${s} yet. It will install when they’re online.`); }
+    if ((up && x.docket && ['glob', 'site'].includes(x.docket.chad)) || n > 40) { clearInterval(t); end(up ? '' : `Hasn’t arrived from ${s} yet`); if (up) then ? then() : toast(`%${d} installed`, 'ok'); else if (then) toast(`%${d} hasn’t arrived from ${s} yet. It will install when they’re online.`); }
   }, 3000);
 }
 async function loadAllies() {
@@ -2723,7 +2855,7 @@ function applyMode() {
   if (mob !== was) {
     clear($('#start'), icon(mob ? 'home' : 'logo'));
     $('#start').classList.remove('on');
-    if (S.L) { renderWidgets(); tickClocks(); }
+    if (S.L) { renderWidgets(); tickClocks(); if (S.L.prefs.wall === 'ship') paintWall(); }
   } else if (mob) renderMobile();
 }
 /* the on-screen keyboard covers the page instead of resizing it: shrink to what's visible */
@@ -2746,6 +2878,7 @@ function setWall(w) {
   S.L.prefs.wall = w; applyPrefs(); saveLayout(); emit('wall');
   if (w === 'shuffle' && !S.L.prefs.wallDir) openSys('settings', { sec: 'look' }); // to choose the folder
 }
+const shipDim = () => { const q = S.L.prefs; return h('input', { type: 'range', class: 'grow', min: 0, max: 90, 'aria-label': 'Fade the wallpaper', title: 'Fade', value: q.shipDim === undefined ? 15 : q.shipDim, oninput: e => { S.L.prefs.shipDim = +e.target.value; paintWall(); }, onchange: () => saveLayout() }); };
 const pickWall = () => h('input', { type: 'file', accept: 'image/*', onchange: e => e.target.files[0] && wallFrom(e.target.files[0]) }).click();
 async function shrink(blob) {
   const bm = await createImageBitmap(blob), k = Math.min(1, 2560 / Math.max(bm.width, bm.height));
@@ -2905,12 +3038,12 @@ function shell() {
       h('button', { class: 'hb', id: 'appname', onclick: e => appMenu(e.currentTarget) }, 'Desktop'),
       h('div', { class: 'sp' }),
       h('button', { class: 'hb', id: 'search', onclick: openLauncher }, icon('search'), h('span', null, 'Search'), h('kbd', null, 'Ctrl K')),
-      h('button', { class: 'feed', id: 'feed', title: 'Ship log', onclick: e => feedPanel(e.currentTarget) }),
+      h('div', { class: 'sp' }),
       h('div', { class: 'tray', id: 'tray' })),
     h('div', { id: 'work', oncontextmenu: deskMenu },
       h('div', { id: 'wall' }, h('span', { class: 'mark', style: { left: '12px', bottom: '8px' }, id: 'wallmark' }, 'VANTAGE')),
       h('div', { id: 'widgets' }),
-      h('button', { class: 'feed', id: 'mfeed', title: 'Ship log', onclick: e => feedPanel(e.currentTarget) }),
+      h('button', { class: 'feed', id: 'mfeed', title: 'Ship log', onclick: () => toggleLog() }),
       h('div', { id: 'mhome' }),
       h('div', { id: 'ptr' }, icon('refresh')),
       h('div', { id: 'wins' }),
@@ -2918,8 +3051,9 @@ function shell() {
     h('div', { id: 'bar' },
       h('button', { id: 'start', title: 'Launcher (Ctrl K)', onclick: () => inMobile() ? goHome() : openLauncher() }, icon(isMobile() ? 'home' : 'logo')),
       h('div', { class: 'tsep' }),
+      h('div', { id: 'spaces' }),
       h('div', { id: 'tasks' }),
-      h('div', { class: 'sp' }),
+      h('button', { class: 'feed', id: 'feed', title: 'Ship log', onclick: () => toggleLog() }),
       h('button', { id: 'showdesk', title: 'Show desktop', onclick: showDesktop })),
     h('div', { id: 'toasts' }));
   pullToRefresh($('#mhome')); sortable($('#mhome'));
@@ -3018,7 +3152,7 @@ async function boot() {
   setInterval(() => { if (!document.hidden) loadPals().then(checkPals); }, 5 * 60e3);
   setInterval(syncLayout, 15000);
   setInterval(needData, 60000);
-  addEventListener('resize', debounce(() => { for (const w of WM.wins.values()) { w.loose = false; place(w); } applyMode(); }, 80));
+  addEventListener('resize', debounce(() => { for (const w of WM.wins.values()) { w.loose = false; place(w); } applyMode(); for (const w of WM.wins.values()) place(w); if (WM.focus && !isHere(WM.focus)) focusWin(topWin()); renderTasks(); }, 80));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVitals(); loadHark(); loadDesks(); if (Date.now() - PALS.at > 5 * 60e3) loadPals().then(checkPals); } });
   addEventListener('beforeunload', e => { if ([...WM.wins.values()].some(w => w.dirty && w.dirty())) e.preventDefault(); });
   addEventListener('beforeunload', () => { persistWindows(); try { localStorage.setItem('vantage-layout', JSON.stringify(S.L)); } catch { } });

@@ -2,7 +2,7 @@
 'use strict';
 const SPAGES = [['look', 'Appearance', 'image'], ['desktop', 'Desktop', 'grid'], ['time', 'Clock & weather', 'sun'], ['saver', 'Screensaver', 'moon'], ['notifs', 'Notifications', 'bell'], ['visitors', 'Visitors', 'hand'], ['privacy', 'Privacy', 'eyeoff'], ['system', 'System', 'gear']];
 const SGROUPS = { clocks: 'time', weather: 'time', launcher: 'desktop', home: 'visitors', screens: 'system', loading: 'look' }; // a part of a page, opened from elsewhere
-const WALLNAMES = { isoline: 'Contours', image: 'Picture', shuffle: 'Shuffle', none: 'Plain' };
+const WALLNAMES = { isoline: 'Contours', ship: 'Ship', image: 'Picture', shuffle: 'Shuffle', none: 'Plain' };
 
 /* ---- themes: a name for a whole look. they leave a picture or shuffle wallpaper alone ---- */
 const SCENE_NAMES = { globe: 'Globe', ridges: 'Signal', radar: 'Radar', well: 'Tunnel', dots: 'Minimal' };
@@ -23,7 +23,7 @@ function cleanTheme(o) {
   return { name: String(o.name || 'Theme').trim().slice(0, 40) || 'Theme', light: bool('light'), accent: o.accent.toLowerCase(), accent2: /^#[\da-f]{6}$/i.test(o.accent2) ? o.accent2.toLowerCase() : d.accent2, corners: Object.hasOwn(CORNERS, o.corners) ? o.corners : d.corners,
     solid: clamp(Math.round(+o.solid) || d.solid, 30, 100), blur: bool('blur'), brackets: bool('brackets'), mark: bool('mark'), loaders: pick.length ? pick : d.loaders, bootScene: o.bootScene === 'shuffle' || Object.hasOwn(SCENE_NAMES, o.bootScene) ? o.bootScene : d.bootScene, wall: o.wall === 'none' ? 'none' : 'isoline' };
 }
-const plainWall = () => !['image', 'shuffle'].includes(S.L.prefs.wall);
+const plainWall = () => !['ship', 'image', 'shuffle'].includes(S.L.prefs.wall);
 const lookNow = name => cleanTheme({ ...S.L.prefs, name });
 const sameLook = (a, b) => Object.keys(a).every(k => k === 'name' || k === 'wall' && !plainWall() || (k === 'loaders' ? [...a[k]].sort().join() === [...b[k]].sort().join() : a[k] === b[k]));
 function wearTheme(t) { const p = S.L.prefs, { name, wall, accent, loaders, ...rest } = t; Object.assign(p, rest, { loaders: [...loaders] }); setAccent(accent); if (plainWall()) p.wall = wall; }
@@ -53,6 +53,7 @@ VIEWS.settings = (root, w) => {
   const row = (label, ctl, words = '') => h('div', { class: 'srow', 'data-k': (typeof label === 'string' ? label : '') + ' ' + words }, h('span', { class: 'sl' }, label), h('span', { class: 'sc' }, ctl));
   const flip = (label, on, fn, words = '', o) => { const b = sw(label, on, fn, o); b.dataset.k = label + ' ' + words; return b; };
   const pref = (key, label, words) => flip(label, !!p()[key], () => { p()[key] = !p()[key]; commit(); }, words);
+  const bars = (part, words) => Object.entries(BARS[part]).filter(([k]) => !inMobile() || !['spaces', 'showdesk', 'dms', 'clock'].includes(k)).map(([k, l]) => flip(l, barOn(k), () => { setBar(k, !barOn(k)); commit(); }, words + ' show hide'));
   const seg = (opts, now, set) => h('div', { class: 'seg' }, opts.map(([v, l]) => h('button', { class: v === now ? 'on' : '', 'aria-pressed': String(v === now), onclick: () => set(v) }, l)));
   const btn = (ic, label, fn, cls = '') => h('button', { class: 'btn ' + cls, onclick: fn }, ic ? icon(ic) : null, label);
   const note = (text, words = '') => h('div', { class: 'srow faint snote', 'data-k': words }, text);
@@ -134,7 +135,8 @@ VIEWS.settings = (root, w) => {
             row('Folder', [shufInfo, btn('folder', inMobile() ? 'This device' : 'This computer', SHUF.pick), btn('cloud', 'Storage', () => openSys('storage'))], 'wallpaper shuffle'),
             row('Change every', [seg([[5, '5 min'], [30, '30 min'], [60, 'Hour'], [1440, 'Day']], SHUF.every(), v => { q.wallEvery = v; commit(); }), btn('next', 'Next', () => SHUF.next())], 'wallpaper shuffle'),
             flip('Match colours to each picture', q.wallTint !== false, () => { q.wallTint = q.wallTint === false; commit(); }, 'wallpaper shuffle accent'), dim()] : null,
-          q.wall === 'isoline' ? pref('wallMove', 'Animate', 'wallpaper motion') : null]),
+          q.wall === 'ship' ? row('Fade', shipDim(), 'wallpaper dim brightness') : null,
+          q.wall === 'isoline' || q.wall === 'ship' ? pref('wallMove', 'Animate', 'wallpaper motion') : null]),
         group('Loading animation', [loaderTiles(),
           row('When Vantage starts', h('select', { class: 'inp', 'aria-label': 'When Vantage starts', onchange: e => { q.bootScene = e.target.value; commit(); } }, [...Object.entries(SCENE_NAMES), ['shuffle', 'Shuffle']].map(([v, l]) => h('option', { value: v, selected: v === q.bootScene }, l))), 'boot startup loading animation')], 'loading')];
     },
@@ -147,7 +149,8 @@ VIEWS.settings = (root, w) => {
           row('Layout', [inMobile() ? btn('edit', 'Edit home', () => editHome(true)) : null, btn('undo', 'Reset', () => { l.widgets = defWidgets(); for (const d of Object.values(l.devices || {})) d.wpos = {}; commit(); })], 'widgets reset home')]),
         group('Taskbar', [
           l.pinned.map((k, i) => { const a = appInfo(k), r = row(h('span', { class: 'row' }, appIcon(k, 'sm'), a ? a.title : k + ' (missing)'), mover(l.pinned, i)); r.dataset.k = 'taskbar pinned ' + (a ? a.title : k); return r; }),
-          row('Pin an app', addApp(l.pinned, k => { l.pinned.push(k); commit(); }), 'taskbar add')]),
+          row('Pin an app', addApp(l.pinned, k => { l.pinned.push(k); commit(); }), 'taskbar add'), bars('taskbar', 'taskbar bottom bar')]),
+        group('Top bar', bars('header', 'top bar header tray icons')),
         group('Apps', [
           row('Open when Vantage starts', [chips(q.autostart, k => { q.autostart = q.autostart.filter(x => x !== k); commit(); }, 'Remove'), addApp(q.autostart, k => { q.autostart = [...q.autostart, k]; commit(); })], 'autostart login launch'),
           row('Hidden from launcher', q.hidden.length ? chips(q.hidden, k => { q.hidden = q.hidden.filter(x => x !== k); commit(); }, 'Show again') : h('span', { class: 'dim' }, 'None'), 'launcher hide show')], 'launcher')];
