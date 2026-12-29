@@ -90,6 +90,7 @@ const P = {
   pause: '<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z" fill="currentColor"/>',
   next: '<path d="M5 5l10 7-10 7zM16.500 5H19v14h-2.500z" fill="currentColor"/>',
   prev: '<path d="M19 5L9 12l10 7zM5 5h2.500v14H5z" fill="currentColor"/>',
+  past: '<path d="M4.5 9a8 8 0 1 1-.4 4.500M4 4.500V9h4.500M12 8v4.500l3 2" fill="none" stroke="currentColor" stroke-width="1.800"/>',
   check: '<path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2"/>',
 };
 const icon = (n, cls) => { const s = h('span', { class: 'ico' + (cls ? ' ' + cls : '') }); s.innerHTML = '<svg viewBox="0 0 24 24">' + (P[n] || '') + '</svg>'; return s; };

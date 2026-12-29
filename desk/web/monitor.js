@@ -44,8 +44,8 @@ function shipCore(cv, o) {
   };
   const colours = t => { if (t - inkAt < 800) return; inkAt = t; const c = getComputedStyle(document.documentElement), v = k => c.getPropertyValue(k).trim(), rgb = x => { const m = /^#([\da-f]{6})$/i.exec(x); return m ? hexRgb(x).join(',') : (x.match(/[\d.]+/g) || [139, 233, 253]).slice(0, 3).join(','); }; ink = { a: rgb(v('--acc')), b: rgb(v('--violet')), w: rgb(v('--warn')), t: rgb(v('--text')), light: S.L.prefs.light }; };
   const reach = () => o.wall ? Math.min(Math.min(W, H) * .31, Math.max(W, H) * .23) : Math.min(W, H) / 2 - 4;
-  /* ---- only behind the desktop: the peers fill the sky, the ships above us go round, each desk
-     has its name, and an answer runs all the way out ---- */
+  /* ---- only behind the desktop: the peers fill the sky, the ships above us go round, a desk
+     you point at has its name, and an answer runs all the way out ---- */
   const behind = (t, s, u, go, c, ring) => {
     const far = Math.hypot(W, H) / 2 / u, age = (t - beat) / 2600, wave = go && age < 1 ? .4 + age * far * 1.1 : -9, sway = go ? 1 : 0;
     g.save(); g.translate(mx * 22 * sway, my * 22 * sway);
@@ -72,13 +72,9 @@ function shipCore(cv, o) {
     g.restore();
   };
   const front = (t, s, u, go, c) => {
-    // names, like spokes
-    const size = clamp(u * .036, 8, 15); g.font = `${size.toFixed(1)}px ${o.font}`; g.textBaseline = 'middle';
-    if (!inMobile()) for (const { d, a, b } of arcs) { // phones have the apps themselves on top of it
-      if (d.zest !== 'live' || (b - a) * u * .82 < size * .8) continue;
-      const m = (a + b) / 2, flip = Math.cos(m) < 0, f = clamp(1 - (t - (flares[d.desk] || -1e9)) / 2400, 0, 1), h1 = hot === d.desk;
-      g.save(); g.rotate(flip ? m + Math.PI : m); g.textAlign = flip ? 'right' : 'left'; g.fillStyle = c(mood(d) === 'warn' ? 'w' : h1 || f > .5 ? 't' : 'a', h1 ? 1 : .42 + .58 * f); g.fillText(d.desk, (flip ? -1 : 1) * u * .825, 0); g.restore();
-    }
+    // a desk's name, like a spoke, only while it's pointed at: a screenshot shouldn't list what's installed
+    const size = clamp(u * .036, 8, 15), at = hot && !inMobile() && arcs.find(q => q.d.desk === hot); g.font = `${size.toFixed(1)}px ${o.font}`; g.textBaseline = 'middle';
+    if (at && at.d.zest === 'live') { const m = (at.a + at.b) / 2, flip = Math.cos(m) < 0; g.save(); g.rotate(flip ? m + Math.PI : m); g.textAlign = flip ? 'right' : 'left'; g.fillStyle = c(mood(at.d) === 'warn' ? 'w' : 't', 1); g.fillText(hot, (flip ? -1 : 1) * u * .825, 0); g.restore(); }
     // the log named it: sparks fly off
     for (let i = sparks.length - 1; i >= 0; i--) { const [a, t1, v, w] = sparks[i], k = (t - t1) / (1500 * v + 500); if (k >= 1) { sparks.splice(i, 1); continue; } const r = .64 + v * .75 * (1 - (1 - k) ** 2), x = a + w * .25 * k, l = .05 * (1 - k); g.beginPath(); g.moveTo(Math.cos(x) * r * u, Math.sin(x) * r * u); g.lineTo(Math.cos(x) * (r + l) * u, Math.sin(x) * (r + l) * u); g.lineWidth = Math.max(1, u * .006); g.strokeStyle = c(i % 3 ? 'a' : 't', (1 - k) ** 1.5); g.stroke(); }
     if (hot) { g.font = `${(size * 1.15).toFixed(1)}px ${o.font}`; g.textAlign = 'center'; g.fillStyle = c('t', .95); g.fillText(says(), 0, Math.min(u * 1.16, H / 2 - 14)); }
@@ -138,6 +134,7 @@ const SHIPWALL = (() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const bare = e => e.target instanceof Element && !!e.target.closest('#work') && !e.target.closest('.win, .wdg, .feed, button, .lt');
   const over = e => { if (!core || e.pointerType === 'touch') return; core.look(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); const n = bare(e) ? core.under(e) : ''; if (n !== core.hot()) core.point(n); };
+  const gone = () => { if (core && core.hot()) core.point(''); }; // the pointer left the page
   const open = e => { const n = core && bare(e) && core.under(e); if (n) { e.preventDefault(); inspect(n); } };
   function stop() { if (!core) return; core.stop(); offs.forEach(f => f()); offs = []; cv.remove(); cv = core = null; }
   return {
@@ -148,8 +145,8 @@ const SHIPWALL = (() => {
       cv = h('canvas', { class: 'shipw', 'aria-hidden': 'true', style: { opacity: fade } }); $('#wall').prepend(cv);
       core = shipCore(cv, { wall: true, moves: () => anim && !still.matches, font: getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace' });
       const me = core, ro = new ResizeObserver(() => me.size(cv ? cv.clientWidth : 0, cv ? cv.clientHeight : 0)); ro.observe(cv);
-      addEventListener('pointermove', over, { passive: true }); addEventListener('dblclick', open);
-      offs = [on('vitals', () => me.update()), on('desks', () => me.update()), on('wall', () => me.update()), () => ro.disconnect(), () => removeEventListener('pointermove', over), () => removeEventListener('dblclick', open)];
+      addEventListener('pointermove', over, { passive: true }); addEventListener('dblclick', open); document.documentElement.addEventListener('pointerleave', gone); addEventListener('blur', gone);
+      offs = [on('vitals', () => me.update()), on('desks', () => me.update()), on('wall', () => me.update()), () => ro.disconnect(), () => removeEventListener('pointermove', over), () => removeEventListener('dblclick', open), () => document.documentElement.removeEventListener('pointerleave', gone), () => removeEventListener('blur', gone)];
       core.size(cv.clientWidth, cv.clientHeight); core.update();
     },
   };
@@ -182,7 +179,10 @@ VIEWS.monitor = root => {
   };
 
   /* ---- the numbers ---- */
-  const info = h('div', { class: 'nf' }), what = h('div', { class: 'nfch' }), when = h('span', { class: 'mono dim ell grow' }), pick = h('div', { class: 'seg' }); let text = '';
+  const info = h('div', { class: 'nf' }), what = h('div', { class: 'nfch' }), ttl = h('div', { class: 'nft' }), nfw = h('section', { class: 'nfw', 'aria-label': 'Changes' }); let text = '', showCh = localStorage.getItem('vantage-monitor-changes') !== 'off';
+  const pick = h('button', { class: 'nfp', 'aria-haspopup': 'menu', onclick: () => popUnder(pick, h('div', { class: 'pop menu' }, SINCE.map(([k, l]) => h('button', { class: 'mi', 'aria-pressed': String(k === since), onclick: () => { closePop(); since = k; localStorage.setItem('vantage-monitor-since', k); draw(); } }, k === since ? icon('check') : h('span', { class: 'ico' }), l)))) });
+  const flip = h('button', { class: 'wb', onclick: () => { showCh = !showCh; localStorage.setItem('vantage-monitor-changes', showCh ? 'on' : 'off'); showChanges(); } }, icon('past'));
+  const showChanges = () => { nfw.hidden = !showCh; top.classList.toggle('noch', !showCh); flip.title = showCh ? 'Hide changes' : 'Show changes'; flip.classList.toggle('on', showCh); flip.setAttribute('aria-pressed', String(showCh)); };
   const delta = (a, b, f = x => x.toLocaleString(), cls = '') => a == null || b == null || a === b ? null : h('span', { class: 'nfd ' + (b > a ? cls || 'up' : 'down') }, (b > a ? '+' : '−') + f(Math.abs(b - a)));
   const was = (a, b) => a == null || a === b ? null : h('span', { class: 'nfd up', title: 'was ' + a }, 'was ' + a);
   const drawInfo = v => {
@@ -205,8 +205,9 @@ VIEWS.monitor = root => {
       ['Vantage', ver || '–', null],
     ];
     const name = shortShip(v.ship);
+    if (!ttl.contains(document.activeElement) || !ttl.firstChild) clear(ttl, h('span', { class: 'dot ' + worst }), h('b', { class: 'ell', title: v.ship }, name), h('span', { class: 'grow' }), flip, h('button', { class: 'wb', title: 'Copy', onclick: () => navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok')) }, icon('copy')));
+    else ttl.firstChild.className = 'dot ' + worst;
     if (getSelection().isCollapsed || !info.contains(getSelection().anchorNode)) clear(info, // not under a selection
-      h('div', { class: 'nft' }, h('span', { class: 'dot ' + worst }), h('b', { class: 'ell', title: v.ship }, name), h('span', { class: 'grow' }), h('button', { class: 'wb', title: 'Copy', onclick: () => navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok')) }, icon('copy'))),
       rows.filter(x => !inPanel.has(x[0])).map(([a, b, d, c, t]) => [h('span', { class: 'k' }, a), h('span', { class: 'v ell ' + (c || ''), title: t || b }, b), h('span', { class: 'd' }, d)]),
       h('div', { class: 'nfc', 'aria-hidden': 'true' }, ['text', 'dim', 'acc', 'violet', 'ok', 'warn', 'bad', 'line2'].map(c => h('i', { style: { background: `var(--${c})` } }))));
     text = [v.ship, '-'.repeat(v.ship.length), ...rows.map(([a, b]) => a + ': ' + b)].join('\n');
@@ -214,9 +215,8 @@ VIEWS.monitor = root => {
     const [mv, mu] = tot == null ? ['–', ''] : bytes(tot).split(' '); clear(mnum, mv, h('small', null, mu)); mnum.title = (loom ? 'of ' + bytes(loom) + '. ' : '') + (MEM.rep && MEM.rep.when ? 'Measured ' + fmtDate(MEM.rep.when) : 'Not measured yet');
     // what else is different
     const ch = o === n ? [] : changes(o, n), old = o.at < n.at - 6e4;
-    clear(pick, SINCE.map(([k2, l]) => h('button', { class: k2 === since ? 'on' : '', 'aria-pressed': String(k2 === since), onclick: () => { since = k2; localStorage.setItem('vantage-monitor-since', k2); draw(); } }, l)));
-    when.textContent = old ? 'since ' + fmtDate(o.at / 1000) : ''; 
-    clear(what, ch.length ? ch.map(([w, d]) => h('button', { class: 'nfb ' + w, title: `%${d} ${w === 'new' ? 'was installed' : w === 'updated' ? 'was updated. See what changed' : w}`, disabled: w === 'removed', onclick: () => w === 'updated' ? whatChanged(d) : inspect(d) }, ({ new: '+', removed: '−', updated: '↑', started: '▸', stopped: '■' })[w], ' ' + d)) : h('span', { class: 'faint mono' }, old ? 'No desks changed' : 'Changes show up here from now on'));
+    clear(pick, SINCE.find(x => x[0] === since)[1], icon('chevd')); pick.title = old ? 'Since ' + fmtDate(o.at / 1000) : '';
+    clear(what, ch.length ? ch.map(([w, d]) => h('button', { class: 'nfb ' + w, title: `%${d} ${w === 'new' ? 'was installed' : w === 'updated' ? 'was updated. See what changed' : w}`, disabled: w === 'removed', onclick: () => w === 'updated' ? whatChanged(d) : inspect(d) }, ({ new: '+', removed: '−', updated: '↑', started: '▸', stopped: '■' })[w], h('span', { class: 'ell' }, d))) : h('span', { class: 'faint mono' }, old ? 'No desks changed' : 'Changes show up here from now on'));
   };
 
   const panel = (name, side, ...kids) => h('section', { class: 'smp', 'aria-label': name }, h('header', null, h('span', { class: 'lbl' }, name), side), ...kids);
@@ -261,8 +261,9 @@ VIEWS.monitor = root => {
   cv.addEventListener('pointermove', e => point(core.under(e))); cv.addEventListener('pointerleave', () => point('')); cv.addEventListener('click', e => { const n = core.under(e); if (n) inspect(n); });
 
   /* ---- all of it ---- */
-  const wait = busy(), all = h('div', { class: 'scroll smon' }, h('div', { class: 'smg' }, h('div', { class: 'smtop' }, box,
-    h('div', { class: 'nfr' }, info, h('section', { class: 'nfw', 'aria-label': 'Changes' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Changes'), when, pick), what))),
+  nfw.append(h('div', { class: 'row' }, h('span', { class: 'lbl grow' }, 'Changes'), pick), h('div', { class: 'nfl' }, what));
+  const top = h('div', { class: 'smtop' }, box, h('div', { class: 'nfr' }, ttl, h('div', { class: 'nfm' }, info, nfw))); showChanges();
+  const wait = busy(), all = h('div', { class: 'scroll smon' }, h('div', { class: 'smg' }, top,
     h('div', { class: 'smps' }, panel('Signal', lat, trace, range), panel('Uplink', life, chain), panel('Kernel', [kwas, kel], cold, print, kfoot), panel('Memory', [mwas, mnum], memoryPanel()))));
   const pane = h('div', { class: 'pane' }, wait); root.append(pane);
   const draw = () => {
