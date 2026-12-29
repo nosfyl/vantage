@@ -26,6 +26,7 @@
 ::                                   unless the bucket allows it
 ::    GET   /api/widgets             widgets each running desk offers
 ::    GET   /api/vitals              ship, kernel, network, desks
+::    GET   /api/pals                which pals answer; POST a list to ask them
 ::    POST  /api/kiln/<act>/<d>      suspend revive uninstall pause resume
 ::    POST  /api/install/<ship>/<d>  install a published desk
 ::    POST  /api/ally/<ship>         look up what a ship publishes
@@ -54,7 +55,7 @@
 /-  docket
 /+  default-agent, dbug, server
 |%
-+$  versioned-state  $%(state-0 state-1 state-2 state-3 state-4 state-5)
++$  versioned-state  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6)
 +$  state-0
   $:  %0
       layout=(unit @t)
@@ -129,6 +130,28 @@
       front=(unit @t)
       poster=(unit [type=@t data=octs])
   ==
++$  state-6
+  $:  %6
+      layout=(unit @t)
+      paused=(map desk [=ship =desk])
+      root=?
+      guest=@t
+      prev=@tas
+      jobs=(map @ta job)
+      mass=(unit [when=@da txt=@t])
+      busy=?
+      subs=(map @ta caller)
+      alerts=(list alert)
+      due=?
+      backdrop=(unit [type=@t data=octs])
+      front=(unit @t)
+      poster=(unit [type=@t data=octs])
+      ::  which pals answer
+      asks=(map ship ask)
+  ==
+::  when we last asked a ship if it's up, when that was settled (answered, or
+::  given up on), the verdict so far, and how many it has missed in a row
++$  ask  [sent=@da done=@da ok=(unit ?) miss=@ud]
 ::  a browser's push address, its public key, and passes it signed for us in
 ::  advance (each good between two unix times), so the ship holds no key.
 ::  .code: what the push service last said
@@ -161,7 +184,7 @@
 --
 ::
 %-  agent:dbug
-=|  state-5
+=|  state-6
 =*  state  -
 ^-  agent:gall
 =<
@@ -180,14 +203,15 @@
   |=  old=vase
   ^-  (quip card _this)
   =/  o  !<(versioned-state old)
-  =/  new=state-5
+  =/  new=state-6
     ?-  -.o
-      %5  o(busy |, due |)
-      %4  [%5 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | subs.o alerts.o | backdrop.o ~ ~]
-      %3  [%5 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | ~ ~ | ~ ~ ~]
-      %2  [%5 layout.o paused.o root.o guest.o prev.o ~ ~ | ~ ~ | ~ ~ ~]
-      %1  [%5 layout.o paused.o root.o guest.o %docket ~ ~ | ~ ~ | ~ ~ ~]
-      %0  [%5 layout.o paused.o | '' %docket ~ ~ | ~ ~ | ~ ~ ~]
+      %6  o(busy |, due |)
+      %5  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | subs.o alerts.o | backdrop.o front.o poster.o ~]
+      %4  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | subs.o alerts.o | backdrop.o ~ ~ ~]
+      %3  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | ~ ~ | ~ ~ ~ ~]
+      %2  [%6 layout.o paused.o root.o guest.o prev.o ~ ~ | ~ ~ | ~ ~ ~ ~]
+      %1  [%6 layout.o paused.o root.o guest.o %docket ~ ~ | ~ ~ | ~ ~ ~ ~]
+      %0  [%6 layout.o paused.o | '' %docket ~ ~ | ~ ~ | ~ ~ ~ ~]
     ==
   :_  this(state new)
   %+  weld
@@ -250,6 +274,29 @@
       `this(jobs (~(put by jobs) i.t.wire u.j(edits ~, step [%bad why])))
     :-  [%pass /info/[i.t.wire] %arvo %c %info desk.u.j %& (turn edits.u.j (edit-miso:hc desk.u.j))]~
     this(jobs (~(put by jobs) i.t.wire u.j(edits ~, step [%ok ~])))
+  ::
+      [%ask @ @ ~]
+    ::  a ship answered.  what it said doesn't matter
+    ::
+    =/  who  (slaw %p i.t.wire)
+    ?.  &(?=(^ who) ?=([%ames %sage *] sign-arvo))  `this
+    =/  a  (~(get by asks) u.who)
+    ?~  a  `this
+    `this(asks (~(put by asks) u.who u.a(done now.bowl, ok `&, miss 0)))
+  ::
+  ::  a ship's time is up.  if it hasn't answered, take the question back
+  ::
+      [%unask @ @ ~]
+    =/  who  (slaw %p i.t.wire)
+    =/  at   (slaw %da i.t.t.wire)
+    ?.  &(?=(^ who) ?=(^ at))  `this
+    =/  a  (~(get by asks) u.who)
+    ?.  &(?=(^ a) =(sent.u.a u.at) (lth done.u.a sent.u.a))  `this
+    ::  one miss is often just a hiccup: it takes two to call it offline
+    ::
+    =/  ok=?  &(=(`& ok.u.a) =(0 miss.u.a))
+    :_  this(asks (~(put by asks) u.who u.a(done now.bowl, ok `ok, miss +(miss.u.a))))
+    [%pass /ask/[i.t.wire]/[i.t.t.wire] %arvo %a %yawn u.who (ask-path:hc u.at)]~
   ::
       [%mass ~]
     ?.  ?=([%dill %meme *] sign-arvo)  `this
@@ -363,7 +410,7 @@
 ::
 ++  heard
   |=  [app=@ta =cage]
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   =/  desk  ?:(=(%activity app) %groups %landscape)
   =/  j
     %-  mule  |.
@@ -464,9 +511,92 @@
 ::
 ::  +handle: route one request
 ::
+::  +ask-path: the hash of a ship's %kids desk a minute ago.  every ship tells
+::  anyone that.  the date makes each question a new one: asking the same path
+::  again after taking it back would only join the dead request
+::
+++  ask-path
+  |=  at=@da
+  ^-  fpath
+  /c/z/(scot %da (sub at (add ~m1 (mod at ~s1))))/kids
+::  +ask-due: is it time to ask again?  ships that stay quiet are left longer
+::
+++  ask-due
+  |=  a=ask
+  ^-  ?
+  %+  gth  now.bowl
+  %+  add  sent.a
+  ?:  =(0 miss.a)  ~m4
+  ?:  =(1 miss.a)  ~s50
+  ?:  (lte miss.a 5)  ~m4
+  ?:  (lte miss.a 20)  ~m30
+  ~h6
+::  +ask-body: ask a list of ships, at most 50 at once.
+::
+::    this used to poke each pal's %ping, through %vitals.  a poke to a ship
+::    that's gone is kept and sent forever, so they piled up by the thousand.
+::    a scry can be taken back
+::
+++  ask-body
+  |=  [eyre-id=@ta body=(unit octs) all=?]
+  ^-  (quip card state-6)
+  =/  give  |=(n=@ud (give-simple-payload:app:server eyre-id [[n ~] ~]))
+  ?~  body  [(give 400) state]
+  ?:  (gth p.u.body 65.536)  [(give 413) state]
+  =/  j  (de:json:html q.u.body)
+  ?.  ?=([~ %a *] j)  [(give 400) state]
+  =/  who=(list ship)
+    (murn p.u.j |=(i=json ?.(?=([%s *] i) ~ (slaw %p p.i))))
+  ::  forget ships nobody has asked about in a month
+  ::
+  =.  asks
+    %-  ~(gas by *(map ship ask))
+    (skim ~(tap by asks) |=([* a=ask] (gth (add sent.a ~d30) now.bowl)))
+  =/  out=@ud  (lent (skim ~(val by asks) |=(a=ask (lth done.a sent.a))))
+  =/  met=(map ship ?(%alien %known))
+    .^((map ship ?(%alien %known)) %ax /(scot %p our.bowl)//(scot %da now.bowl)/peers)
+  =|  cards=(list card)
+  |-  ^-  (quip card state-6)
+  ?:  |(?=(~ who) (gte out 50))
+    [(weld (give 204) cards) state]
+  =/  a  (~(get by asks) i.who)
+  ?:  ?|  =(our.bowl i.who)
+          &(?=(^ a) (lth done.u.a sent.u.a))
+          &(?=(^ a) !all !(ask-due u.a))
+      ==
+    $(who t.who)
+  ::  a ship we've tried and never met: ames can't take a question to one of
+  ::  those back, so don't ask again until its keys turn up
+  ::
+  ?:  &(?=(^ a) =([~ %alien] (~(get by met) i.who)))
+    $(who t.who, asks (~(put by asks) i.who [now.bowl now.bowl `| +(miss.u.a)]))
+  =/  wir=wire  /(scot %p i.who)/(scot %da now.bowl)
+  %=  $
+    who   t.who
+    out   +(out)
+    asks  (~(put by asks) i.who ?~(a [now.bowl *@da ~ 0] u.a(sent now.bowl)))
+    cards
+      :*  [%pass [%ask wir] %arvo %a %keen ~ i.who (ask-path now.bowl)]
+          [%pass [%unask wir] %arvo %b %wait (add now.bowl ~s20)]
+          cards
+      ==
+  ==
+::
+++  asks-json
+  ^-  json
+  %-  pairs:enjs:format
+  %+  turn  ~(tap by asks)
+  |=  [w=ship a=ask]
+  :-  (scot %p w)
+  %-  pairs:enjs:format
+  :~  at+(time:enjs:format done.a)
+      ok+?~(ok.a ~ b+u.ok.a)
+      out+b+(lth done.a sent.a)
+  ==
+::
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   =/  give
     |=  p=simple-payload:http
     ^-  (list card)
@@ -525,7 +655,7 @@
           req=inbound-request:eyre
           rl=request-line:server
       ==
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   :_  state
   %-  give
   ?.  |(=(~ site.rl) =(~[''] site.rl))  not-found:gen:server
@@ -658,7 +788,7 @@
           rl=request-line:server
           site=(list @t)
       ==
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   ?+    site  [(give not-found:gen:server) state]
       ~           [(give (respond 'text/html' (file /web/index/html))) state]
       [%app ~]    [(give (respond 'text/javascript' (file /web/app/js))) state]
@@ -699,7 +829,7 @@
           rev=(unit @ud)
           ext=(unit @ta)
       ==
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   =/  get=?  ?=(%'GET' method.request.req)
   =/  post=?  ?=(%'POST' method.request.req)
   =/  nope  [(give (status 400)) state]
@@ -756,6 +886,17 @@
         [%pass /eyre/root %arvo %e %connect [~ /] dap.bowl]~
       ~
     [(weld cards (give (status 204))) state(root on, guest gu)]
+  ::
+  ::  which pals are up.  POST a list of ships to ask the ones that are due,
+  ::  or to /pals/now to ask them all
+  ::
+      [%pals ~]
+    ?:  get  [(give (jr asks-json)) state]
+    ?.  post  [(give (status 405)) state]
+    (ask-body eyre-id body.request.req |)
+      [%pals %now ~]
+    ?.  post  [(give (status 405)) state]
+    (ask-body eyre-id body.request.req &)
   ::
       [%desks ~]   [(give (jr desks-json)) state]
       [%vitals ~]  [(give (jr vitals-json)) state]
@@ -1099,7 +1240,7 @@
 ::
 ++  commit
   |=  [give=$-(simple-payload:http (list card)) d=desk base=@ud edits=(list edit)]
-  ^-  (quip card state-5)
+  ^-  (quip card state-6)
   =/  say
     |=  [code=@ud key=@t =json]
     =/  p  (jr (pairs:enjs:format [key json]~))

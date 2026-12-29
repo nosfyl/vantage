@@ -261,8 +261,8 @@ VIEWS.monitor = root => {
   cv.addEventListener('pointermove', e => point(core.under(e))); cv.addEventListener('pointerleave', () => point('')); cv.addEventListener('click', e => { const n = core.under(e); if (n) inspect(n); });
 
   /* ---- all of it ---- */
-  const wait = busy(), all = h('div', { class: 'scroll smon' }, h('div', { class: 'smg' }, box,
-    h('div', { class: 'nfr' }, info, h('section', { class: 'nfw', 'aria-label': 'Changes' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Changes'), when, pick), what)),
+  const wait = busy(), all = h('div', { class: 'scroll smon' }, h('div', { class: 'smg' }, h('div', { class: 'smtop' }, box,
+    h('div', { class: 'nfr' }, info, h('section', { class: 'nfw', 'aria-label': 'Changes' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, 'Changes'), when, pick), what))),
     h('div', { class: 'smps' }, panel('Signal', lat, trace, range), panel('Uplink', life, chain), panel('Kernel', [kwas, kel], cold, print, kfoot), panel('Memory', [mwas, mnum], memoryPanel()))));
   const pane = h('div', { class: 'pane' }, wait); root.append(pane);
   const draw = () => {

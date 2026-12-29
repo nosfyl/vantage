@@ -205,12 +205,23 @@ function undoRev(d, df, n, done) {
 }
 
 /* ---- memory: |pack, |meld and the runtime's report ---- */
-const MEM = { rep: null, busy: '', open: new Set(), last: '', more: false };
+const MEM = { rep: null, busy: '', open: new Set(), last: '' };
 // the report ends with the runtime's own summary rows, which count the parts again
 const MEM_SUMS = ['total marked', 'free lists', 'sweep', 'loom'];
 const memParts = r => r.report.filter(x => !MEM_SUMS.includes(x.name));
 const memSum = (r, name) => (r.report.find(x => x.name === name) || {}).size || 0;
 const memTotal = r => r && r.report ? memSum(r, 'total marked') || memParts(r).reduce((n, x) => n + x.size, 0) : null;
+/* what takes the most room, by a name that means something: big parts are opened up until
+   they're an app, a cache or a store. [name, size, where it is in the report] */
+function memTop(r) {
+  const all = memParts(r).reduce((n, x) => n + x.size, 0), out = [], short = { 'persistent memoization cache': 'memo cache', 'ford memoization cache': 'build cache', 'object-store': 'files' };
+  const walk = (x, path) => {
+    const at = [...path, x.name], up = path[path.length - 1], app = up === 'active', kids = x.kids.filter(k => k.size), sum = kids.reduce((n, k) => n + k.size, 0);
+    if (!app && x.name !== 'object-store' && kids.length && x.size > all * .03 && sum > x.size * .8) { kids.forEach(k => walk(k, at)); return; }
+    if (x.size) out.push([app ? '%' + x.name : short[x.name] || (path.includes('vane') && up !== 'vane' ? path[path.indexOf('vane') + 1] + ' ' + x.name : x.name.replace(/^total | stuff$/g, '')), x.size, at.join(' › ')]);
+  };
+  memParts(r).forEach(x => walk(x, [])); return out.sort((a, b) => b[1] - a[1]);
+}
 async function loadMem() { const r = await api('/mass'); MEM.rep = r; emit('mem'); renderTray(); return r; }
 const SHIPJOBS = { pack: 'Packing memory', meld: 'Melding memory', mass: 'Measuring memory' };
 async function shipTask(act) {
@@ -236,21 +247,33 @@ function memoryPanel() {
   const B = (label, on, on2) => h('button', { class: 'btn', disabled: !!MEM.busy, onclick: on }, MEM.busy === on2 ? h('span', { class: 'spin' }) : null, label);
   const rows = (list, depth, pre, top) => [...list].sort((a, b) => b.size - a.size).flatMap(x => {
     const id = pre + '/' + x.name, kids = x.kids.filter(k => k.size), op = MEM.open.has(id);
-    return x.size ? [h('div', { class: 'mrw', style: { paddingLeft: depth * 12 + 'px', cursor: kids.length ? 'pointer' : 'default' }, onclick: () => { if (!kids.length) return; op ? MEM.open.delete(id) : MEM.open.add(id); draw(); } },
+    return x.size ? [h('div', { class: 'mrw', style: { paddingLeft: depth * 12 + 'px', cursor: kids.length ? 'pointer' : 'default' }, onclick: () => { if (!kids.length) return; op ? MEM.open.delete(id) : MEM.open.add(id); drawTree(); } },
       kids.length ? icon(op ? 'chevd' : 'chev') : h('span', { class: 'ico' }), h('span', { class: 'mono grow ell' }, x.name), h('span', { class: 'mbar' }, h('i', { style: { width: Math.max(1, x.size / top * 100) + '%' } })), h('span', { class: 'mono dim sz' }, bytes(x.size))), ...(op ? rows(kids, depth + 1, id, top) : [])] : [];
   });
   const draw = () => {
     const r = MEM.rep, has = !!(r && r.report);
-    clear(el, h('div', { class: 'row sec' },
-      has ? h('div', { class: 'mstack grow' }, memParts(r).filter(x => x.size > 0).sort((a, b) => b.size - a.size).map((x, i) => h('i', { title: x.name + ' ' + bytes(x.size), style: { flexGrow: x.size, opacity: Math.max(.25, 1 - i * .16) } }))) : h('div', { class: 'mstack none grow', title: 'Not measured yet' }, [...Array(28)].map(() => h('i'))),
-      MEM.last ? h('span', { class: 'mono dim' }, MEM.last) : null,
+    const top = has ? memTop(r) : [], tot = top.reduce((n, x) => n + x[1], 0), loom = has && memSum(r, 'loom'), tint = i => `color-mix(in srgb, var(--violet) ${Math.min(100, i * 14)}%, var(--acc))`, fade = i => Math.max(.3, 1 - i * .07);
+    const rest = top.slice(12).reduce((n, x) => n + x[1], 0);
+    clear(el,
+      has ? h('div', { class: 'mstack' }, top.slice(0, 12).map(([n, z], i) => h('i', { title: n + ' ' + bytes(z), style: { flexGrow: z, background: tint(i), opacity: fade(i) } })), rest ? h('i', { title: 'everything else ' + bytes(rest), style: { flexGrow: rest, opacity: .15 } }) : null) : h('div', { class: 'mstack none', title: 'Not measured yet' }, [...Array(28)].map(() => h('i'))),
+      h('div', { class: 'mleg' }, has ? h('div', { onclick: parts }, top.slice(0, 48).map(([n, z, at], i) => h('span', { class: 'mono', title: `${at}\n${bytes(z)}, ${(z / tot * 100).toFixed(1)}%` }, h('i', { style: { background: tint(i), opacity: fade(i) } }), h('span', { class: 'ell grow' }, n), h('b', null, bytes(z))))) : h('p', { class: 'faint mono' }, MEM.busy === 'mass' ? 'Measuring' : 'Not measured yet')),
+      h('div', { class: 'row sec' },
       B('Measure', () => run(['mass']), 'mass'),
       B('Pack', () => run(r && r.report ? ['pack', 'mass'] : ['pack'], '|pack this ship? It stops responding until it finishes, usually under a minute.'), 'pack'),
       B('Meld', () => run(r && r.report ? ['meld', 'mass'] : ['meld'], '|meld this ship? It stops responding until it finishes, which can take minutes, and it needs spare memory on the machine.'), 'meld'),
-      h('button', { class: 'wb', title: MEM.more ? 'Hide parts' : 'Show parts', 'aria-expanded': String(MEM.more), disabled: !has, onclick: () => { MEM.more = !MEM.more; draw(); } }, icon(MEM.more ? 'chevd' : 'chev'))),
-      has && MEM.more ? h('div', { class: 'mtree' }, rows(memParts(r), 0, '', Math.max(...memParts(r).map(x => x.size))),
-        r.report.filter(x => x.size && MEM_SUMS.includes(x.name)).map(x => h('div', { class: 'mrw dim', style: { cursor: 'default' } }, h('span', { class: 'ico' }), h('span', { class: 'mono grow ell' }, x.name), h('span', { class: 'mono sz' }, bytes(x.size))))) : null);
+      h('button', { class: 'wb', title: 'All of it', disabled: !has, onclick: parts }, icon('chev')),
+      h('span', { class: 'mono dim ell grow mwhen', title: has ? 'Measured ' + fmtDate(r.when) : '' }, MEM.last || (has ? [loom ? Math.round(tot / loom * 100) + '% of ' + bytes(loom) : '', ago(r.when * 1000).replace(/^\d+[smhd]$/, '$& ago')].filter(Boolean).join(' · ') : ''))),
+      );
+    if (tree.isConnected && has) drawTree();
   };
+  /* the whole report, over the window: opening it never moves the panels */
+  const tree = h('div', { class: 'mtree' }), drawTree = () => {
+    const r = MEM.rep, ps = memParts(r), y = tree.scrollTop;
+    clear(tree, rows(ps, 0, '', Math.max(...ps.map(x => x.size))),
+        r.report.filter(x => x.size && MEM_SUMS.includes(x.name)).map(x => h('div', { class: 'mrw dim', style: { cursor: 'default' } }, h('span', { class: 'ico' }), h('span', { class: 'mono grow ell' }, x.name), h('span', { class: 'mono sz' }, bytes(x.size)))));
+    tree.scrollTop = y;
+  };
+  const parts = () => { const b = el.querySelector('.wb'); drawTree(); popUnder(b, h('div', { class: 'pop memp' }, tree)); };
   draw(); loadMem().then(draw).catch(() => { });
   return el;
 }

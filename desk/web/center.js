@@ -6,8 +6,8 @@ const sw = (label, on, f, o = {}) => h('button', { class: 'acs' + (on ? ' on' : 
 /* an app somebody publishes: its picture, like appIcon for one that isn't here yet */
 function storeIcon(t, cls = '') {
   const bg = String(t.color || '').replace(/^0x/, '').replace(/\./g, '').padStart(6, '0'), src = /^(https:\/\/|data:image\/)/.test(t.image || '') ? t.image : null;
-  const el = h('span', { class: 'ai ' + cls, style: { backgroundColor: '#' + (/^[\da-f]{6}$/i.test(bg) ? bg : '26323e'), color: pale(bg) ? '#10181e' : null } }, (t.title || t.desk || '?')[0].toUpperCase());
-  const put = u => { el.style.backgroundImage = `url("${u.replace(/["\\\n]/g, encodeURIComponent)}")`; el.textContent = ''; };
+  const el = h('span', { class: 'ai ' + cls, style: { backgroundColor: '#' + (/^[\da-f]{6}$/i.test(bg) ? bg : '26323e') } });
+  const put = u => { el.style.backgroundImage = `url("${u.replace(/["\\\n]/g, encodeURIComponent)}")`; };
   if (src) { if (!ICON.ok.has(src)) { const p = loadIcon(src); ICON.ok.set(src, p); p.then(u => ICON.ok.set(src, u), () => { }); } const had = ICON.ok.get(src); typeof had === 'string' ? put(had) : had.then(put, () => { }); }
   return el;
 }

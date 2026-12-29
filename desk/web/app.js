@@ -285,17 +285,16 @@ function pageIcon(a) {
   ICON.page.set(a.desk, p);
   return p;
 }
-const pale = c => { const n = parseInt(c, 16); return (n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 > 165; };
+/* no picture: just the app's colour, like Landscape */
 function appIcon(key, cls = '') {
   const a = appInfo(key);
-  if (!a) return h('span', { class: 'ai ' + cls, style: { background: '#333' } }, '?');
+  if (!a) return h('span', { class: 'ai ' + cls, style: { background: '#333' } });
   if (a.sys) return SYS[a.sys].face ? SYS[a.sys].face(cls) : h('span', { class: 'ai sys ' + cls }, icon(a.icon));
   const bg = (a.color || '26323e').padStart(6, '0');
-  const el = h('span', { class: 'ai ' + cls, style: { backgroundColor: '#' + bg, color: pale(bg) ? '#10181e' : null } });
-  const put = u => { el.style.backgroundImage = `url("${u.replace(/["\\\n]/g, c => encodeURIComponent(c))}")`; el.textContent = ''; };
+  const el = h('span', { class: 'ai ' + cls, style: { backgroundColor: '#' + bg } });
+  const put = u => { el.style.backgroundImage = `url("${u.replace(/["\\\n]/g, c => encodeURIComponent(c))}")`; };
   const src = /^(https:\/\/|\/(?!\/)|data:image\/)/.test(a.image || '') ? a.image : null, had = src && ICON.ok.get(src);
   if (typeof had === 'string') { put(had); return el; }
-  el.textContent = (a.title || a.desk || '?').slice(0, 1).toUpperCase();
   const other = () => { if (a.live && isLocal(a.href)) pageIcon(a).then(u => { if (u) put(u); }); };
   if (!src) other();
   else {
@@ -534,7 +533,7 @@ const CH = (() => {
 })();
 
 /* ================= pals ================= */
-const PALS = { ok: false, list: [], st: {}, at: 0, seen: {}, miss: {}, busy: false };
+const PALS = { ok: false, list: [], st: {}, at: 0, seen: {}, busy: false };
 // what we last knew is shown at once, and stays until a check says otherwise
 try { const o = JSON.parse(localStorage.getItem('vantage-pals')); if (o && Date.now() - o.at < 864e5) Object.assign(PALS, { ok: true, list: o.list, st: o.st, seen: o.seen }); } catch { }
 const keepPals = () => { try { localStorage.setItem('vantage-pals', JSON.stringify({ at: Date.now(), list: PALS.list, st: PALS.st, seen: PALS.seen })); } catch { } };
@@ -547,36 +546,36 @@ async function loadPals() {
   } catch { if (S.desks.length && !S.byDesk.pals) PALS.ok = false; } // one lost reply isn't "no pals"
   emit('pals');
 }
-/* reachability, via landscape's %vitals: poke a check, read the verdict a bit later */
-async function readPal(s) {
-  try {
-    const v = await scry('vitals', '/ship/' + s), c = v.status && v.status.complete;
-    if (!c || c === 'no-data' || !(v.timestamp > (PALS.seen[s] || 0))) return;
-    PALS.seen[s] = v.timestamp;
-    if (c === 'yes') { PALS.st[s] = 'online'; PALS.miss[s] = 0; return; }
-    // a single missed check is often just a hiccup: it takes two in a row to go offline
-    PALS.miss[s] = (PALS.miss[s] || 0) + 1;
-    if (PALS.st[s] !== 'online' || PALS.miss[s] > 1) PALS.st[s] = 'offline';
-  } catch { }
+/* reachability: the ship asks each pal something it can take back, so pals who
+   are gone don't leave messages waiting for ever */
+async function readPals(ships, last) {
+  const all = await api('/pals'); let out = 0;
+  for (const s of ships) {
+    const a = all[s]; if (!a) continue;
+    if (a.out) out++;
+    if (a.ok !== null) { PALS.seen[s] = a.at; if (!a.out || last || PALS.st[s] !== 'checking') PALS.st[s] = a.ok ? 'online' : 'offline'; }
+  }
+  return out;
 }
-async function checkPals() {
+async function checkPals(now) {
   if (!PALS.ok || !PALS.list.length || PALS.busy) return;
   PALS.busy = true; PALS.at = Date.now();
   try {
     // 40 at a time, the ones we've gone longest without hearing about first
     const ships = PALS.list.map(p => p.ship).sort((a, b) => (PALS.seen[a] || 0) - (PALS.seen[b] || 0)).slice(0, 40);
-    await Promise.all(ships.map(readPal));
     ships.forEach(s => { if (!PALS.st[s] || PALS.st[s] === 'unknown') PALS.st[s] = 'checking'; });
     emit('pals');
-    await Promise.all(ships.map(s => CH.poke('vitals', 'run-check', s).catch(() => { })));
-    for (const wait of [4000, 8000, 15000]) {
+    await post('/pals' + (now === true ? '/now' : ''), ships);
+    // the ship gives up on a pal after 20 seconds
+    for (const wait of [1500, 3000, 6000, 11000, 6000]) {
+      const out = await readPals(ships); emit('pals');
+      if (!out) break;
       await new Promise(r => setTimeout(r, wait));
-      await Promise.all(ships.map(readPal));
-      emit('pals');
     }
+    await readPals(ships, true); // another browser may have asked again since: go by the last answer
     ships.forEach(s => { if (PALS.st[s] === 'checking') PALS.st[s] = 'unknown'; });
     keepPals(); emit('pals');
-  } finally { PALS.busy = false; }
+  } catch { for (const s in PALS.st) if (PALS.st[s] === 'checking') PALS.st[s] = 'unknown'; emit('pals'); } finally { PALS.busy = false; }
 }
 const palsKnown = () => PALS.list.some(p => /line$/.test(PALS.st[p.ship]));
 const palsOnline = () => PALS.list.filter(p => PALS.st[p.ship] === 'online').length;
@@ -1342,7 +1341,7 @@ function palsPanel(btn) {
     const ps = [...PALS.list].sort((a, b) => (order[PALS.st[a.ship] || 'unknown'] - order[PALS.st[b.ship] || 'unknown']) || a.ship.localeCompare(b.ship));
     clear(el,
       h('div', { class: 'ph' }, h('span', { class: 'lbl grow' }, 'Pals'), h('span', { class: 'mono dim' }, palsOnline() + ' / ' + PALS.list.length + ' online'),
-        h('button', { class: 'wb', title: 'Check again', onclick: () => checkPals() }, icon('refresh'))),
+        h('button', { class: 'wb', title: 'Check again', onclick: () => checkPals(true) }, icon('refresh'))),
       h('div', { class: 'plist' }, ps.length ? ps.map(pl => {
         const st = PALS.st[pl.ship] || 'unknown';
         return h('div', { class: 'yarn pal' },
@@ -3138,7 +3137,7 @@ async function boot() {
   CH.watch('docket', '/charges', debounce(loadDesks, 600));
   CH.start();
   on('live', renderTray); on('resync', loadHark);
-  on('pals', renderTray); loadPals().then(checkPals);
+  on('pals', renderTray); loadPals().then(() => checkPals());
   on('hark', () => { renderTasks(); if (inMobile()) renderMobile(); });
   on('desks', () => { loadAppWidgets(); renderTasks(); renderAppName(); redrawApps(); for (const w of WM.wins.values()) w.titleEl.textContent = winTitle(w); });
   on('hark', renderTray); on('vitals', renderTray);
@@ -3149,11 +3148,11 @@ async function boot() {
   setInterval(() => { if (CH.live) loadDesks(); }, 90000);
   setInterval(() => { if (!CH.live) loadHark(); }, 20000);
   setInterval(() => { if (CH.live) loadHark(); }, 120000);
-  setInterval(() => { if (!document.hidden) loadPals().then(checkPals); }, 5 * 60e3);
+  setInterval(() => { if (!document.hidden) loadPals().then(() => checkPals()); }, 5 * 60e3);
   setInterval(syncLayout, 15000);
   setInterval(needData, 60000);
   addEventListener('resize', debounce(() => { for (const w of WM.wins.values()) { w.loose = false; place(w); } applyMode(); for (const w of WM.wins.values()) place(w); if (WM.focus && !isHere(WM.focus)) focusWin(topWin()); renderTasks(); }, 80));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVitals(); loadHark(); loadDesks(); if (Date.now() - PALS.at > 5 * 60e3) loadPals().then(checkPals); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVitals(); loadHark(); loadDesks(); if (Date.now() - PALS.at > 5 * 60e3) loadPals().then(() => checkPals()); } });
   addEventListener('beforeunload', e => { if ([...WM.wins.values()].some(w => w.dirty && w.dirty())) e.preventDefault(); });
   addEventListener('beforeunload', () => { persistWindows(); try { localStorage.setItem('vantage-layout', JSON.stringify(S.L)); } catch { } });
 }

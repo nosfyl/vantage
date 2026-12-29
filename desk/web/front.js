@@ -10,9 +10,9 @@
   let D = { apps: [] }, z = 1, top = null; const wins = new Map();
 
   function icon(a, cls = '') {
-    const e = h('span', { class: 'ic ' + cls }, (a.title || '?')[0].toUpperCase());
-    if (/^#[\da-f]{6}$/i.test(a.color)) { e.style.backgroundColor = a.color; const n = parseInt(a.color.slice(1), 16); if ((n >> 16) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11 > 165) e.style.color = '#10181e'; }
-    if (pic(a.icon)) { const i = new Image(); i.onload = () => { e.style.backgroundImage = `url("${a.icon.replace(/["\\\n]/g, encodeURIComponent)}")`; e.textContent = ''; }; i.src = a.icon; }
+    const e = h('span', { class: 'ic ' + cls });
+    if (/^#[\da-f]{6}$/i.test(a.color)) e.style.backgroundColor = a.color;
+    if (pic(a.icon)) { const i = new Image(); i.onload = () => { e.style.backgroundImage = `url("${a.icon.replace(/["\\\n]/g, encodeURIComponent)}")`; }; i.src = a.icon; }
     return e;
   }
 
