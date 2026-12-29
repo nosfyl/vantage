@@ -97,9 +97,14 @@ const icon = (n, cls) => { const s = h('span', { class: 'ico' + (cls ? ' ' + cls
 
 /* ================= time / format ================= */
 const pad2 = n => String(n).padStart(2, '0');
+// making a formatter is slow and the clocks need one every second, so they're kept (until
+// you come back to the page: the computer may be in another time zone by then)
+const FMT = new Map();
+document.addEventListener('visibilitychange', () => FMT.clear());
+function fmtWith(key, o) { let f = FMT.get(key); if (!f) FMT.set(key, f = new Intl.DateTimeFormat(undefined, o)); return f; }
 function fmtTime(d, tz, secs, h24) {
   try {
-    return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hour12: !h24, timeZone: tz }).format(d);
+    return fmtWith([tz, !!secs, !!h24].join(), { hour: '2-digit', minute: '2-digit', second: secs ? '2-digit' : undefined, hour12: !h24, timeZone: tz }).format(d);
   } catch { return '--:--'; }
 }
 function tzOffset(tz, d = new Date()) {
@@ -305,9 +310,11 @@ function appIcon(key, cls = '') {
   return el;
 }
 const launchable = d => d.zest === 'live' && d.docket && d.docket.href && d.desk !== 'vantage';
-async function loadDesks() {
+let desksWas = '';
+async function loadDesks(routine) { // true: only a routine look, so if nothing's new there's nothing to redraw
   try {
-    const ds = await api('/desks');
+    const ds = await api('/desks'), is = JSON.stringify(ds), same = is === desksWas; desksWas = is;
+    if (same && routine === true) return;
     ds.sort((a, b) => ((a.docket && a.docket.title) || a.desk).localeCompare((b.docket && b.docket.title) || b.desk));
     const before = S.byDesk;
     S.desks = ds; S.byDesk = Object.fromEntries(ds.map(d => [d.desk, d]));
@@ -1249,8 +1256,9 @@ function renderTray() {
 function tickClocks() {
   const now = new Date(), p = S.L.prefs;
   const mc = $('#mainclk');
-  if (mc) mc.textContent = now.toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short' }) + '  ' + fmtTime(now, undefined, p.seconds, p.h24);
-  $$('[data-tick]').forEach(e => { const tz = e.dataset.tick || undefined; e.textContent = fmtTime(now, tz, e.dataset.s === '1', p.h24); });
+  const put = (e, t) => { if (e.textContent !== t) e.textContent = t; }; // the same text again would still be drawn again
+  if (mc) put(mc, fmtWith('day', { weekday: 'short', day: '2-digit', month: 'short' }).format(now) + '  ' + fmtTime(now, undefined, p.seconds, p.h24));
+  $$('[data-tick]').forEach(e => { const tz = e.dataset.tick || undefined; put(e, fmtTime(now, tz, e.dataset.s === '1', p.h24)); });
 }
 function netPanel(btn) {
   const v = S.vitals;
@@ -3143,17 +3151,21 @@ async function boot() {
   on('desks', () => { loadAppWidgets(); renderTasks(); renderAppName(); redrawApps(); for (const w of WM.wins.values()) w.titleEl.textContent = winTitle(w); });
   on('hark', renderTray); on('vitals', renderTray);
   startFeed(); PUSH.check();
-  setInterval(tickClocks, 1000);
-  setInterval(loadVitals, 10000);
-  setInterval(() => { if (!CH.live) loadDesks(); }, 20000);
-  setInterval(() => { if (CH.live) loadDesks(); }, 90000);
-  setInterval(() => { if (!CH.live) loadHark(); }, 20000);
-  setInterval(() => { if (CH.live) loadHark(); }, 120000);
+  // every request is work for the ship and a line in its event log. while the stream is up
+  // it tells us what's new, so these only make sure; and what nobody can see can wait
+  const seen = f => () => { if (!document.hidden) f(); };
+  setInterval(seen(tickClocks), 1000);
+  setInterval(seen(loadVitals), 30000);
+  setInterval(seen(() => { if (!CH.live) loadDesks(true); }), 20000);
+  setInterval(seen(() => { if (CH.live) loadDesks(true); }), 180000);
+  setInterval(() => { if (!CH.live) loadHark(); }, 20000); // these two in the background too, for notifications
+  setInterval(() => { if (CH.live) loadHark(); }, 300000);
   setInterval(() => { if (!document.hidden) loadPals().then(() => checkPals()); }, 5 * 60e3);
-  setInterval(syncLayout, 15000);
+  CH.watch('vantage', '/layout', by => { if (by !== TAB) syncLayout(); }); on('resync', syncLayout);
+  setInterval(() => { if (!CH.live) syncLayout(); }, 15000);
   setInterval(needData, 60000);
   addEventListener('resize', debounce(() => { for (const w of WM.wins.values()) { w.loose = false; place(w); } applyMode(); for (const w of WM.wins.values()) place(w); if (WM.focus && !isHere(WM.focus)) focusWin(topWin()); renderTasks(); }, 80));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadVitals(); loadHark(); loadDesks(); if (Date.now() - PALS.at > 5 * 60e3) loadPals().then(() => checkPals()); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tickClocks(); loadVitals(); loadHark(); loadDesks(true); syncLayout(); if (Date.now() - PALS.at > 5 * 60e3) loadPals().then(() => checkPals()); } });
   addEventListener('beforeunload', e => { if ([...WM.wins.values()].some(w => w.dirty && w.dirty())) e.preventDefault(); });
   addEventListener('beforeunload', () => { persistWindows(); try { localStorage.setItem('vantage-layout', JSON.stringify(S.L)); } catch { } });
 }

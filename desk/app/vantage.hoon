@@ -53,9 +53,9 @@
 ::  own, right at /: /web/front, showing only what's in .front.
 ::
 /-  docket
-/+  default-agent, dbug, server
+/+  default-agent, dbug, server, fresh
 |%
-+$  versioned-state  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6)
++$  versioned-state  $%(state-0 state-1 state-2 state-3 state-4 state-5 state-6 state-7)
 +$  state-0
   $:  %0
       layout=(unit @t)
@@ -149,6 +149,28 @@
       ::  which pals answer
       asks=(map ship ask)
   ==
++$  state-7
+  $:  %7
+      layout=(unit @t)
+      paused=(map desk [=ship =desk])
+      root=?
+      guest=@t
+      prev=@tas
+      jobs=(map @ta job)
+      mass=(unit [when=@da txt=@t])
+      busy=?
+      subs=(map @ta caller)
+      alerts=(list alert)
+      due=?
+      backdrop=(unit [type=@t data=octs])
+      front=(unit @t)
+      poster=(unit [type=@t data=octs])
+      ::  which pals answer
+      asks=(map ship ask)
+      ::  when our two standing timers go off next, so there's only ever one
+      ::  of each
+      tick=[root=@da push=@da]
+  ==
 ::  when we last asked a ship if it's up, when that was settled (answered, or
 ::  given up on), the verdict so far, and how many it has missed in a row
 +$  ask  [sent=@da done=@da ok=(unit ?) miss=@ud]
@@ -184,7 +206,7 @@
 --
 ::
 %-  agent:dbug
-=|  state-6
+=|  state-7
 =*  state  -
 ^-  agent:gall
 =<
@@ -203,9 +225,14 @@
   |=  old=vase
   ^-  (quip card _this)
   =/  o  !<(versioned-state old)
-  =/  new=state-6
+  =/  new=state-7
+    ?:  ?=(%7 -.o)  o(busy |, due |)
+    =;  s=state-6
+      :*  %7  layout.s  paused.s  root.s  guest.s  prev.s  jobs.s  mass.s  |
+          subs.s  alerts.s  |  backdrop.s  front.s  poster.s  asks.s  [*@da *@da]
+      ==
     ?-  -.o
-      %6  o(busy |, due |)
+      %6  o
       %5  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | subs.o alerts.o | backdrop.o front.o poster.o ~]
       %4  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | subs.o alerts.o | backdrop.o ~ ~ ~]
       %3  [%6 layout.o paused.o root.o guest.o prev.o jobs.o mass.o | ~ ~ | ~ ~ ~ ~]
@@ -213,16 +240,18 @@
       %1  [%6 layout.o paused.o root.o guest.o %docket ~ ~ | ~ ~ | ~ ~ ~ ~]
       %0  [%6 layout.o paused.o | '' %docket ~ ~ | ~ ~ | ~ ~ ~ ~]
     ==
-  :_  this(state new)
-  %+  weld
-    ^-  (list card)
-    ?:  =(~ subs.new)  ~
-    [%pass /push/check %arvo %b %wait (add now.bowl ~s10)]~
+  =.  state  new
+  =^  push-cards  state
+    ?:  =(~ subs)  `state
+    (arm:hc %push ~s10)
+  =^  root-cards  state
+    ?.  root  `state
+    (arm:hc %root ~m5)
+  :_  this
+  %+  weld  push-cards
   ^-  (list card)
-  ?.  root.new  ~
-  :~  [%pass /eyre/root %arvo %e %connect [~ /] dap.bowl]
-      [%pass /root/check %arvo %b %wait (add now.bowl ~m5)]
-  ==
+  ?.  root  ~
+  [[%pass /eyre/root %arvo %e %connect [~ /] dap.bowl] root-cards]
 ::
 ++  on-poke
   |=  [=mark =vase]
@@ -238,6 +267,7 @@
   ?:  ?=([%http-response @ ~] path)  `this
   ?>  =(our.bowl src.bowl)
   ?:  ?=([%ping ~] path)  `this  ::  a page asking if its stream still works
+  ?:  ?=([%layout ~] path)  `this  ::  told when another page saves the desktop
   ?.  ?=([%logs ~] path)  (on-watch:def path)
   :_  this
   [%pass /logs %arvo %d %logs `~]~
@@ -282,7 +312,12 @@
     ?.  &(?=(^ who) ?=([%ames %sage *] sign-arvo))  `this
     =/  a  (~(get by asks) u.who)
     ?~  a  `this
-    `this(asks (~(put by asks) u.who u.a(done now.bowl, ok `&, miss 0)))
+    =/  at   (slaw %da i.t.t.wire)
+    :_  this(asks (~(put by asks) u.who u.a(done now.bowl, ok `&, miss 0)))
+    ::  its time can't run out any more
+    ::
+    ?~  at  ~
+    [%pass /unask/[i.t.wire]/[i.t.t.wire] %arvo %b %rest (add u.at ~s20)]~
   ::
   ::  a ship's time is up.  if it hasn't answered, take the question back
   ::
@@ -329,10 +364,15 @@
   ::
   ::  now and then: still listening to the apps that announce things?
   ::
-      [%push %check ~]
+      [%push %watch ~]
     ?:  =(~ subs)  `this
-    :_  this
-    [[%pass /push/check %arvo %b %wait (add now.bowl ~m30)] (watches:hc ~)]
+    =^  cards  state  (arm:hc %push ~m30)
+    [(weld cards (watches:hc ~)) this]
+  ::
+  ::  timers from before 0.8.3.  each update used to start another without
+  ::  stopping the last, so let them all run out
+  ::
+      [?(%push %root) %check ~]  `this
   ::
   ::  something happened a moment ago: wake every browser that asked
   ::
@@ -352,12 +392,12 @@
   ::
   ::  every five minutes while we serve /: if someone else took it, take it back
   ::
-      [%root %check ~]
+      [%root %watch ~]
     ?.  root  `this
+    =^  cards  state  (arm:hc %root ~m5)
     :_  this
-    :-  [%pass /root/check %arvo %b %wait (add now.bowl ~m5)]
-    ?:  has-root:hc  ~
-    [%pass /eyre/root %arvo %e %connect [~ /] dap.bowl]~
+    ?:  has-root:hc  cards
+    [[%pass /eyre/root %arvo %e %connect [~ /] dap.bowl] cards]
   ==
 ::
 ++  on-peek
@@ -385,6 +425,18 @@
   |=  [d=desk rev=(unit @ud)]
   ^-  path
   ~[(scot %p our.bowl) d ?~(rev (scot %da now.bowl) (scot %ud u.rev))]
+::  +arm: set one of the standing timers, instead of the one that's set
+::
+++  arm
+  |=  [which=?(%push %root) for=@dr]
+  ^-  (quip card state-7)
+  =/  old=@da  ?:(?=(%push which) push.tick root.tick)
+  =/  new=@da  (add now.bowl for)
+  =/  =wire  /[which]/watch
+  :_  ?:(?=(%push which) state(push.tick new) state(root.tick new))
+  =/  set=(list card)  [%pass wire %arvo %b %wait new]~
+  ?:  (lte old now.bowl)  set
+  [[%pass wire %arvo %b %rest old] set]
 ::
 ++  running
   |=  dap=term
@@ -410,7 +462,7 @@
 ::
 ++  heard
   |=  [app=@ta =cage]
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   =/  desk  ?:(=(%activity app) %groups %landscape)
   =/  j
     %-  mule  |.
@@ -539,7 +591,7 @@
 ::
 ++  ask-body
   |=  [eyre-id=@ta body=(unit octs) all=?]
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   =/  give  |=(n=@ud (give-simple-payload:app:server eyre-id [[n ~] ~]))
   ?~  body  [(give 400) state]
   ?:  (gth p.u.body 65.536)  [(give 413) state]
@@ -556,7 +608,7 @@
   =/  met=(map ship ?(%alien %known))
     .^((map ship ?(%alien %known)) %ax /(scot %p our.bowl)//(scot %da now.bowl)/peers)
   =|  cards=(list card)
-  |-  ^-  (quip card state-6)
+  |-  ^-  (quip card state-7)
   ?:  |(?=(~ who) (gte out 50))
     [(weld (give 204) cards) state]
   =/  a  (~(get by asks) i.who)
@@ -596,11 +648,11 @@
 ::
 ++  handle
   |=  [eyre-id=@ta req=inbound-request:eyre]
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   =/  give
     |=  p=simple-payload:http
     ^-  (list card)
-    (give-simple-payload:app:server eyre-id p)
+    (give-simple-payload:app:server eyre-id (~(send fresh bowl req) p))
   =/  rl  (parse-request-line:server url.request.req)
   =/  site=(list @t)
     ?.  ?=([%apps %vantage *] site.rl)  ~
@@ -655,7 +707,7 @@
           req=inbound-request:eyre
           rl=request-line:server
       ==
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   :_  state
   %-  give
   ?.  |(=(~ site.rl) =(~[''] site.rl))  not-found:gen:server
@@ -788,7 +840,7 @@
           rl=request-line:server
           site=(list @t)
       ==
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   ?+    site  [(give not-found:gen:server) state]
       ~           [(give (respond 'text/html' (file /web/index/html))) state]
       [%app ~]    [(give (respond 'text/javascript' (file /web/app/js))) state]
@@ -829,7 +881,7 @@
           rev=(unit @ud)
           ext=(unit @ta)
       ==
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   =/  get=?  ?=(%'GET' method.request.req)
   =/  post=?  ?=(%'POST' method.request.req)
   =/  nope  [(give (status 400)) state]
@@ -842,8 +894,14 @@
     =/  body  body.request.req
     ?~  body  nope
     ?.  (lte p.u.body 262.144)  [(give (status 413)) state]
-    ?~  (de:json:html q.u.body)  nope
-    [(give (status 204)) state(layout `q.u.body)]
+    =/  j  (de:json:html q.u.body)
+    ?~  j  nope
+    :_  state(layout `q.u.body)
+    ::  the other pages fetch it when they hear; .by says whose it is
+    ::
+    :_  (give (status 204))
+    =/  by=json  ?.(?=([%o *] u.j) ~ (~(gut by p.u.j) 'by' ~))
+    [%give %fact ~[/layout] %json !>(by)]
   ::
       [%root ~]
     ?:  get
@@ -872,11 +930,10 @@
     ::  remember who had / so we can give it back
     =/  was=@t  root-owner
     =?  prev  &(on !root !=('' was) !=('vantage' was))  `@tas`was
+    =^  timer  state  ?.(&(on !root) `state (arm %root ~m5))
     =/  cards=(list card)
       ?:  &(on !root)
-        :~  [%pass /eyre/root %arvo %e %connect [~ /] dap.bowl]
-            [%pass /root/check %arvo %b %wait (add now.bowl ~m5)]
-        ==
+        [[%pass /eyre/root %arvo %e %connect [~ /] dap.bowl] timer]
       ?:  &(!on root)
         ::  eyre routes a binding to whichever app it names: hand / back
         ?:  &(!=(%$ prev) (running prev))
@@ -949,10 +1006,8 @@
     ?.  (push-host to)  [(give (status 403)) state]
     =/  first  =(~ subs)
     =.  subs  (~(put by subs) id [to key toks now.bowl 0])
-    :_  state
-    %+  weld  (give (status 204))
-    ?.  first  (watches ~)
-    [[%pass /push/check %arvo %b %wait (add now.bowl ~m30)] (watches ~)]
+    =^  timer  state  ?.(first `state (arm %push ~m30))
+    [:(weld (give (status 204)) timer (watches ~)) state]
   ::
   ::  the desktop's picture
   ::
@@ -1240,7 +1295,7 @@
 ::
 ++  commit
   |=  [give=$-(simple-payload:http (list card)) d=desk base=@ud edits=(list edit)]
-  ^-  (quip card state-6)
+  ^-  (quip card state-7)
   =/  say
     |=  [code=@ud key=@t =json]
     =/  p  (jr (pairs:enjs:format [key json]~))

@@ -1648,4 +1648,6 @@ setTimeout(() => { if (typeof S !== 'undefined' && S.L) msgLoad().catch(() => { 
 const catchUp = () => { if (!M.ready) return; msgActivity(); headsSoon(); msgPins(); for (const k of M.open) loadConvo(k, false, true); };
 on('resync', () => { if (!M.ready) return; msgLoad().catch(() => { }); for (const k of M.open) loadConvo(k, false, true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
-setInterval(catchUp, 60e3);
+// while the stream is up it has told us already, so look less often
+let caught = Date.now();
+setInterval(() => { if (CH.live && Date.now() - caught < 175e3) return; caught = Date.now(); catchUp(); }, 60e3);

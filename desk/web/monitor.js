@@ -108,7 +108,7 @@ function shipCore(cv, o) {
     const pulse = go ? .5 + .5 * Math.exp(-Math.max(0, t - beat) / 700) : .7; for (const [r, w, a] of [[.335, .05, .1], [.33, .02, .25], [.325, .008, .95]]) ring(r, 0, TAU, w, c('a', a * (.55 + .45 * pulse)));
     if (sig) { g.save(); g.beginPath(); g.arc(0, 0, u * .3, 0, TAU); g.clip(); g.drawImage(sig, -u * .3, -u * .3, u * .6, u * .6); g.restore(); }
   }
-  function frame(t) { raf = 0; const seen = !document.hidden && cv.offsetParent && W; if (dead) return; if (seen && (t - last > (o.wall ? 38 : 30) || !moves())) { last = t; paint(t); } if (moves()) { if (seen) raf = requestAnimationFrame(frame); else nap = setTimeout(wake, 700); } }
+  function frame(t) { raf = 0; const seen = !document.hidden && cv.offsetParent && W; if (dead) return; const due = t - last > (o.wall ? 38 : 30); if (seen && (due || !moves())) { last = t; paint(t); } if (moves()) { if (seen && !due) raf = requestAnimationFrame(frame); else nap = setTimeout(wake, seen ? o.wall ? 36 : 18 : 700); } } // between two drawings it sleeps
   function wake() { clearTimeout(nap); if (!raf && !dead) raf = requestAnimationFrame(frame); }
   const drawSig = v => { const k = v.ship + SHUF.accent(); if (k === sigFor) return; sigFor = k; bakeSigil(SHUF.accent(), v.ship).then(u => { if (sigFor !== k) return; if (!u) return void (sigFor = ''); // not loaded yet: again with the next answer
     const i = new Image(); i.onload = () => { sig = i; wake(); }; i.src = u; }); };

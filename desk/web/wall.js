@@ -3,7 +3,7 @@
 /* ================= isoline wallpaper =================
    hairline contours of a slowly warping noise field, tinted by the accent */
 const WALL = (() => {
-  let cv, gl, prog, raf = 0, on = false, anim = true, col = [139, 233, 253], two = null, pale = false, t0 = performance.now(), last = 0, uRes, uTime, uA, uB, uBg;
+  let cv, gl, prog, raf = 0, nap = 0, on = false, anim = true, col = [139, 233, 253], two = null, pale = false, t0 = performance.now(), last = 0, uRes, uTime, uA, uB, uBg;
   const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uTime; uniform vec3 uA; uniform vec3 uB; uniform vec3 uBg;
@@ -65,10 +65,13 @@ in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
   function loop(now) {
     raf = 0;
     if (!on || document.hidden) return;
-    if (now - last > 40) { last = now; draw(now); }
-    if (anim) raf = requestAnimationFrame(loop);
+    const due = now - last > 40;
+    if (due) { last = now; draw(now); }
+    // between two drawings, sleep: don't wake for every frame of the screen just to skip it
+    clearTimeout(nap);
+    if (anim) due ? nap = setTimeout(kick, 36) : kick();
   }
-  const kick = () => { if (on && !raf) raf = requestAnimationFrame(loop); };
+  const kick = () => { clearTimeout(nap); if (on && !raf) raf = requestAnimationFrame(loop); };
   document.addEventListener('visibilitychange', kick);
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (on) { last = 0; kick(); } }, 100); });
   return {

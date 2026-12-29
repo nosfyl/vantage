@@ -134,4 +134,4 @@ A complete example is the Calendar widget that ships with Vantage: [`desk/vantag
 - Open `/apps/vantage/api/widgets` on your ship. Your desk should be listed with the contents of your file. If it's missing, the desk isn't running, the file isn't at the top of the desk, or its JSON doesn't parse.
 - Explorer → your desk → Overview lists the widgets Vantage accepted, with a button to add each one.
 - An entry with a bad `id`, no `title`, or a URL that isn't a local path is skipped, with a warning in the browser console.
-- Vantage notices changes within about 90 seconds of a commit, or right away if you pull to refresh or reload.
+- Vantage notices changes within about three minutes of a commit, or right away if you pull to refresh or reload.
