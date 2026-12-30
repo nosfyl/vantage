@@ -1,8 +1,57 @@
 # Widgets for Vantage
 
-Your app can put widgets on the Vantage desktop and phone home page. Add one file to your desk. There is nothing to register, no library to import, and no dependency on Vantage: without it, the file is ignored.
+Your app can put widgets on the Vantage desktop and phone home page. There are two ways:
+
+- **A card**: a small page of your own, found from one line in your app's main page. [Starscape](https://github.com/GlueWear/starscape) shows the same cards, so one page works in both. Start here.
+- **`vantage.json`**: a file at the top of your desk. Use it if you want Vantage to draw a widget from JSON, with no page to write. Only Vantage reads it.
 
 Apps can do more than widgets: search, media controls, sharing and links. See [APPS.md](APPS.md).
+
+## Cards
+
+1. Add a line to the `<head>` of your app's main page:
+
+```html
+<link rel="card" href="card.html">
+```
+
+2. Serve that page. The address can be anything on your ship. It can't be on another site.
+
+Vantage follows Starscape's rules for cards, so [its guide](https://github.com/GlueWear/starscape/blob/main/web/guide.html) applies here too:
+
+- **Size.** The user drags the card to size, in steps. An edge *n* steps long is *n* × 92 − 12 pixels: 80, 172, 264, 356, 448 or 540. Your page is exactly that size, so choose what to show with media queries. In Vantage a card starts at 264 × 172 and is at least 172 wide. On a phone it's as wide as the screen.
+- **Background.** Paint your own.
+- **Light and dark.** `prefers-color-scheme` follows the user's setting in Vantage. Safari may follow the system's instead.
+- **Clicks.** Make anything that goes somewhere a real link, since Starscape doesn't pass other clicks or hovering to your page. A link opens the app it leads to. Buttons and fields work as usual. A click anywhere else opens your app.
+- **Updates.** Use the ordinary JSON channel, as `@urbit/http-api` does. All cards share Vantage's connection. If that connection is lost and comes back, your page is loaded again, so keep anything that matters on the ship.
+
+### Matching the user's theme
+
+Give your colours Starscape's names, with your own values as the default. Vantage replaces them with the user's theme:
+
+```css
+:root { color-scheme: light dark; --ss-panel: #fff; --ss-ink: #1c2529; --ss-soft: #5f6d74; --ss-line: rgb(28 37 41 / .14); --ss-go: #1b8a4a; --ss-alert: #d9431a; }
+@media (prefers-color-scheme: dark) { :root { --ss-panel: #151c20; --ss-ink: #e9eff1; --ss-soft: #94a3aa; --ss-line: rgb(233 239 241 / .15); --ss-go: #58d68d; --ss-alert: #ff8159; } }
+body { margin: 0; background: var(--ss-panel); color: var(--ss-ink); font-family: var(--ss-sans, system-ui, sans-serif); }
+.number { color: var(--vantage-acc, var(--ss-ink)); }
+```
+
+`--ss-hover`, `--ss-round`, `--ss-inner` and `--ss-mono` are set too. Two names are Vantage's own, so always give them a fallback: `--vantage-acc` (the accent) and `--vantage-warn`. Without these names, your card keeps its own colours.
+
+### More than one
+
+Starscape shows an app's first card. Vantage offers every one, up to 12, so put the most useful first and give each a `title`:
+
+```html
+<link rel="card" href="radar.html" title="Radar">
+<link rel="card" href="watchlist.html" title="Watchlist">
+```
+
+### Moving from `vantage.json`
+
+If a card has the same address as a widget in `vantage.json`, or its title matches the widget's `id`, Vantage shows the card in its place, including on desktops that already have the widget. It starts at the size nearest the old one's `width` and `height`. Keep the old entry for people on an older Vantage.
+
+# Widgets from `vantage.json`
 
 ## Quick start
 

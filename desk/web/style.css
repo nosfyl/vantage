@@ -389,6 +389,9 @@ table.t td.w { white-space: normal; }
 /* widgets from other apps */
 .wbd.wframe { padding: 0; }
 .wfr { display: block; width: 100%; border: 0; background: transparent; border-radius: 0 0 var(--r-panel) var(--r-panel); }
+.wdg:has(> .wbd > .wcard) { min-width: 0; }
+.wcard { height: 100%; opacity: 0; transition: opacity .15s; color-scheme: dark; } .wcard.on { opacity: 1; }
+html.light .wcard { color-scheme: light; }
 .dwn { font: 32px/1 var(--head); color: var(--acc); overflow-wrap: anywhere; }
 .dwn.ok { color: var(--ok); } .dwn.warn { color: var(--warn); } .dwn.bad { color: var(--bad); }
 .dwv { align-items: baseline; gap: 8px; }

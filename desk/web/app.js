@@ -433,7 +433,7 @@ async function sawDesk(desk) {
    %hark and %docket push to us as things happen; polling stays as a slow fallback */
 const CH = (() => {
   let uid = null, es = null, id = 0, acked = 0, retry = 0, live = false, timer = null, opening = false, heard = 0, asking = false, hidden = 0;
-  const subs = [], byId = {}, pokes = {};
+  const subs = [], byId = {}, pokes = {}; let guests = {}, lost = false; // guests: cards' requests, sent over this (cards.js)
   const ship = () => S.vitals && S.vitals.ship.slice(1);
   const put = (acts, to = uid) => fetch('/~/channel/' + to, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(acts), signal: AbortSignal.timeout(30e3) });
   const tell = acts => put(acts).then(r => { if (!r.ok) throw new Error('http ' + r.status); });
@@ -445,13 +445,14 @@ const CH = (() => {
     if (opening || es) return;
     if (!ship()) { timer = setTimeout(open, 2000); return; }
     opening = true; uid = Date.now() + '-' + rid(); acked = 0;
+    if (Object.keys(guests).length) { guests = {}; lost = true; } // they were on the last one
     for (const k in byId) delete byId[k];
     try {
       const first = subs.filter(s => !s.dead), r = await put(first.map(subAct));
       if (!r.ok) throw 0;
       opening = false; heard = Date.now();
       const me = es = new EventSource('/~/channel/' + uid, { withCredentials: true });
-      es.onopen = () => { if (es !== me) return; live = true; retry = 0; heard = Date.now(); emit('live'); resync(); };
+      es.onopen = () => { if (es !== me) return; live = true; retry = 0; heard = Date.now(); emit('live'); resync(); if (lost) { lost = false; emit('relive'); } };
       es.onmessage = msg;
       es.onerror = () => { if (es === me) fail(); };
       const late = subs.filter(s => !s.dead && !first.includes(s)); // asked for while we were connecting
@@ -463,6 +464,7 @@ const CH = (() => {
     const n = +e.lastEventId || 0;
     if (n - acked >= 20) { acked = n; put([{ id: ++id, action: 'ack', 'event-id': n }]).catch(() => { }); }
     let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (guests[m.id]) return guests[m.id](m);
     const s = byId[m.id];
     if (m.response === 'diff' && s) s.on(m.json);
     else if (m.response === 'subscribe' && s) {
@@ -528,6 +530,11 @@ const CH = (() => {
     },
     start() { if (!uid && !timer) open(); },
     get live() { return live; },
+    // for cards.js: a number of ours for a request of theirs, and their requests as they are
+    guest(f) { guests[++id] = f; return id; },
+    forget(n) { delete guests[n]; },
+    async up() { for (let i = 0; !live && i < 80; i++) await new Promise(r => setTimeout(r, 250)); if (!live) throw new TypeError('Failed to fetch'); },
+    relay: acts => put(acts.map(a => a.id ? a : { ...a, id: ++id })),
     poke(app, mark, json) {
       if (!uid) return Promise.reject(new Error('no channel'));
       const pid = ++id;
@@ -2089,9 +2096,11 @@ async function loadAppWidgets(force) {
     });
     if (ok.length) out[desk] = ok;
   }
-  const changed = JSON.stringify(out) !== JSON.stringify(S.widgets);
-  S.widgets = out;
+  S.listed = out;
+  const now = withCards(out), changed = JSON.stringify(now) !== JSON.stringify(S.widgets);
+  S.widgets = now;
   if (changed) renderWidgets();
+  scanCards();
 }
 function openAt(desk, url) { // the app's own window if it has one, moved to url
   if (!isLocal(url) || goIn(desk, url)) return;
@@ -2167,6 +2176,7 @@ const themeVars = () => { const c = getComputedStyle(document.documentElement); 
 const wframes = () => $$('iframe.wfr');
 function tellWidgets(m) {
   wframes().forEach(f => f.contentWindow && f.contentWindow.postMessage(m, location.origin));
+  if (m.vantage === 'theme') dressCards();
   for (const w of WM.wins.values()) if (w.can && w.can.includes('theme')) tellApp(w, m);
 }
 const themeMsg = () => ({ vantage: 'theme', light: !!S.L.prefs.light, vars: themeVars() });
@@ -2185,15 +2195,16 @@ addEventListener('message', e => {
   const f = wframes().find(x => x.contentWindow === e.source); if (!f) return;
   const m = e.data;
   if (m.vantage === 'hello') e.source.postMessage(themeMsg(), location.origin);
-  else if (m.vantage === 'height' && m.height > 0) f.style.height = clamp(Math.round(m.height), 40, 1200) + 'px';
+  else if (m.vantage === 'height' && m.height > 0 && !f.classList.contains('wcard')) f.style.height = clamp(Math.round(m.height), 40, 1200) + 'px';
   else if (m.vantage === 'open') openAt(f.dataset.desk, m.path);
 });
 function appWidget(wd) {
-  const m = ((S.widgets || {})[wd.desk] || []).find(x => x.id === wd.wid), a = appInfo(wd.desk);
+  const m = S.widgets && findWidget(wd), a = appInfo(wd.desk);
+  if (m && m.card) return cardWidget(wd, m, a);
   return {
     title: m ? m.title : wd.name || wd.wid, w: clamp(m && +m.width || 280, 180, 600),
     render(b) {
-      if (!m) return void add(b, h('div', { class: 'empty', style: { padding: '12px' } }, S.widgets ? 'Unavailable' : 'Loading'));
+      if (!m) return void add(b, h('div', { class: 'empty', style: { padding: '12px' } }, S.widgets && !CARDS.busy ? 'Unavailable' : 'Loading'));
       if (isLocal(m.url)) {
         b.classList.add('wframe');
         const f = h('iframe', { class: 'wfr', src: m.url, 'data-desk': wd.desk, title: m.title, style: { height: clamp(+m.height || 160, 40, 1200) + 'px' } });
@@ -2239,7 +2250,7 @@ function dataWidget(desk, d, again) {
 function widgetChoices() {
   const own = Object.entries(WIDGETS).filter(([, T]) => !T.desk || (S.byDesk[T.desk] && S.byDesk[T.desk].zest === 'live')).map(([k, T]) => ({ label: T.title + (T.net ? ' (internet)' : ''), has: hasW(k) && k !== 'notes', on: () => T.pick ? T.pick() : addWidget(k) }));
   if (WIDGETS.channel) own.push({ label: SYS.chat.title, has: S.L.widgets.some(w => w.nest === VCHAT.nest), on: () => addWidget('channel', { nest: VCHAT.nest, title: SYS.chat.title }) });
-  const theirs = Object.entries(S.widgets || {}).flatMap(([desk, ws]) => ws.map(x => ({ desk, label: x.title, has: S.L.widgets.some(w => w.type === 'app' && w.desk === desk && w.wid === x.id), on: () => addWidget('app', { desk, wid: x.id, name: x.title }) })));
+  const theirs = Object.entries(S.widgets || {}).flatMap(([desk, ws]) => ws.map(x => ({ desk, label: x.title, has: S.L.widgets.some(w => w.type === 'app' && w.desk === desk && findWidget(w) === x), on: () => addWidget('app', { desk, wid: x.id, name: x.title }) })));
   return { own, theirs };
 }
 /* a widget holds on to the edges it's nearest (or the middle), so it keeps its corner
@@ -2299,7 +2310,11 @@ function widgetEl(wd, mobile) {
       if (e.button !== 0) return; e.preventDefault(); e.stopPropagation();
       const x = el.offsetLeft, y = el.offsetTop, w0 = el.offsetWidth, h0 = bd.offsetHeight, sx = e.clientX, sy = e.clientY, { W, H } = area(), rest = el.offsetHeight - h0;
       Object.assign(el.style, { left: x + 'px', top: y + 'px', bottom: 'auto' }); document.body.classList.add('drag-on');
-      const mv = ev => { wd.w = clamp(Math.round((w0 + ev.clientX - sx) / 8) * 8, T.size[0], Math.max(T.size[0], W - x)); wd.h = clamp(Math.round((h0 + ev.clientY - sy) / 8) * 8, T.size[1], Math.max(T.size[1], H - y - rest)); el.style.width = wd.w + 'px'; bd.style.height = wd.h + 'px'; };
+      const mv = ev => {
+        const w = w0 + ev.clientX - sx, k = h0 + ev.clientY - sy, mw = W - x, mh = H - y - rest;
+        [wd.w, wd.h] = T.snap ? T.snap(w, k, mw, mh) : [clamp(Math.round(w / 8) * 8, T.size[0], Math.max(T.size[0], mw)), clamp(Math.round(k / 8) * 8, T.size[1], Math.max(T.size[1], mh))];
+        el.style.width = wd.w + 'px'; bd.style.height = wd.h + 'px';
+      };
       const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.body.classList.remove('drag-on'); anchor([el], deskWidgets(), area()); saveLayout(); };
       addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     });
