@@ -65,7 +65,8 @@
     remilia: ['RemiliaNET', '~', 'M5.1 2.8V9.7a1.7 1.7 0 0 0 3.4 0V1.05A11.5 11.5 0 0 1 15.5 1.05V9.7a1.7 1.7 0 0 0 3.4 0V2.8A11.5 11.5 0 1 1 5.1 2.8ZM2.6 12.6A9.4 9.3 0 0 0 21.4 12.6A9.4 7.6 0 0 1 2.6 12.6Z'],
   };
   const mark = k => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (!MARKS[k]) s.setAttribute('class', 'ln'); p.setAttribute('fill-rule', 'evenodd'); p.setAttribute('d', MARKS[k] ? MARKS[k][2] : 'M3 12h18M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3c5 5 5 13 0 18c-5-5-5-13 0-18'); s.append(p); return s; };
-  const said = l => MARKS[l.kind] && typeof l.handle === 'string' && l.handle ? MARKS[l.kind][1] + l.handle : l.url.replace(/^https?:\/\/(www\.)?|\/$/g, '');
+  const sign = l => l.kind === 'ship' && pic(l.icon) ? h('img', { src: l.icon, alt: '' }) : mark(l.kind);
+  const said = l => l.kind === 'ship' && typeof l.handle === 'string' && l.handle ? (l.handle.length > 28 ? l.handle.slice(0, 7) + '_' + l.handle.slice(-6) : l.handle) : MARKS[l.kind] && typeof l.handle === 'string' && l.handle ? MARKS[l.kind][1] + l.handle : l.url.replace(/^https?:\/\/(www\.)?|\/$/g, '');
 
   /* ---- the page ---- */
   const rgb = c => /^#[\da-f]{6}$/i.test(c) ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : [139, 233, 253];
@@ -86,7 +87,7 @@
     const band = h('div', { class: 'band' }, face && h('img', { src: face, alt: '' }));
     $('#home').replaceChildren(h('article', { class: 'card' + (face ? '' : ' bare') }, band, face && h('img', { class: 'face', src: face, alt: SHIP }),
       h('div', { class: 'who' }, h('h1', {}, name), name !== SHIP && id, facts, str(D.status) && h('div', { class: 'status' }, D.status), str(D.about) && h('p', { class: 'say' }, D.about),
-        links.length ? h('div', { class: 'links' }, links.map(l => h('a', { href: l.url, target: '_blank', rel: 'me noopener', title: MARKS[l.kind] ? MARKS[l.kind][0] : l.url }, mark(l.kind), h('span', {}, said(l))))) : null),
+        links.length ? h('div', { class: 'links' }, links.map(l => h('a', { href: l.url, target: '_blank', rel: 'me noopener', title: MARKS[l.kind] ? MARKS[l.kind][0] : l.url }, sign(l), h('span', {}, said(l))))) : null),
       D.apps.length ? h('div', { class: 'apps' }, D.apps.map(a => h('a', { class: 'app', href: a.href, title: a.title, ...(away(a.href) ? { target: '_blank', rel: 'noopener' } : { onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); open(a); } }) }, icon(a), h('span', { class: 't' }, a.title)))) : null));
     tick();
   }

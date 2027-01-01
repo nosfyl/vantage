@@ -15,6 +15,13 @@ async function publicPage(desk) {
   } catch { }
   PUB.set(desk, hit); return hit;
 }
+/* a picture as a small square, cut from its middle, to keep in the page */
+async function bakeSquare(u) {
+  const i = new Image(); i.crossOrigin = 'anonymous'; await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = u; });
+  const cv = h('canvas', { width: 144, height: 144 }), g = cv.getContext('2d'), w = i.naturalWidth || 144, hh = i.naturalHeight || 144, k = Math.max(144 / w, 144 / hh);
+  g.imageSmoothingQuality = 'high'; g.drawImage(i, (144 - w * k) / 2, (144 - hh * k) / 2, w * k, hh * k);
+  return cv.toDataURL('image/webp', .85);
+}
 /* an icon small enough to keep in the page. visitors can't fetch it from apps behind the login */
 async function bakeIcon(desk) {
   const a = appInfo(desk); if (!a) return {};
@@ -22,12 +29,7 @@ async function bakeIcon(desk) {
   let u = null; try { u = /^(https:\/\/|\/(?!\/)|data:image\/)/.test(a.image || '') ? await (ICON.ok.get(a.image) || loadIcon(a.image)) : null; } catch { }
   if (!u && isLocal(a.href)) u = await pageIcon(a).catch(() => null);
   if (!u) return { color };
-  try {
-    const i = new Image(); i.crossOrigin = 'anonymous'; await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = u; });
-    const cv = h('canvas', { width: 144, height: 144 }), g = cv.getContext('2d'), w = i.naturalWidth || 144, hh = i.naturalHeight || 144, k = Math.max(144 / w, 144 / hh);
-    g.drawImage(i, (144 - w * k) / 2, (144 - hh * k) / 2, w * k, hh * k);
-    return { color, icon: cv.toDataURL('image/webp', .85) };
-  } catch { return /^https:\/\//.test(a.image || '') ? { color, icon: a.image } : { color }; }
+  try { return { color, icon: await bakeSquare(u) }; } catch { return /^https:\/\//.test(a.image || '') ? { color, icon: a.image } : { color }; }
 }
 /* the ship's sigil on a dark shade of the accent. comets and moons have no official one:
    theirs is put together from the symbols of each part of the name */
@@ -70,6 +72,7 @@ const LINKS = {
   github: { name: 'GitHub', pre: '@', ok: /^[a-z\d][a-z\d-]{0,38}$/i, hosts: ['github.com'], url: n => 'https://github.com/' + n },
   remilia: { name: 'RemiliaNET', pre: '~', ok: /^[\w.-]{1,40}$/, hosts: ['remilia.net'], url: n => 'https://www.remilia.net/~' + n },
   web: { name: 'Website', pre: '' },
+  ship: { name: 'Ship', pre: '~' }, // another ship and its address, under its sigil
 };
 /* what was typed or pasted (a handle, @handle or a whole address) as {kind, handle}, or null */
 function readLink(kind, s) {
@@ -120,37 +123,68 @@ VIEWS.visitors = root => {
     F.poster = Date.now(); F.wall = 'image'; F.dim = p.wallDim === undefined ? 45 : p.wallDim; save(true);
   };
   const choose = () => h('input', { type: 'file', accept: 'image/*', onchange: e => e.target.files[0] && poster(e.target.files[0]).catch(() => toast('Could not use that picture', 'bad')) }).click();
-  const tint = async () => { const had = !!F.sigil || F.sigil === undefined, at = F.accent, u = await bakeSigil(at); if (at !== F.accent) return; F.sig = u; F.sigil = had ? u : null; await dressLink(F); };
+  const tint = async () => { const had = !!F.sigil || F.sigil === undefined, at = F.accent, u = await bakeSigil(at); if (at !== F.accent) return; F.sig = u; F.sigil = had ? u : null; await dressLink(F); lnRead(); if (ln.some(x => x.kind === 'ship')) F.links = ln.map(lnWhole).filter(Boolean); };
   const colours = async () => { F.accent = SHUF.accent(); F.accent2 = p.accent2; F.light = !!p.light; await tint(); save(true); };
 
-  /* a link's icon can be a ship's sigil, in a colour of its own */
+  /* an icon can be a picture, or a ship's sigil in a colour of its own */
   let dress = null;
-  const wear = async (a, tile) => {
+  const wear = async (a, done) => {
     const q = (a.ship || '').trim().toLowerCase().replace(/^~?/, '~'), t = a.tint, u = isShip(q) ? await bakeSigil(t, q) : null;
     if (gone || t !== a.tint || q !== (a.ship || '').trim().toLowerCase().replace(/^~?/, '~')) return; // changed meanwhile
-    if (u) a.icon = u; else if (q === '~') delete a.icon; else return;
-    tile.style.backgroundImage = a.icon ? `url("${a.icon}")` : ''; save();
+    if (u) { a.icon = u; delete a.pic; } else if (q === '~' && !a.pic) return plain(a, done); else return;
+    done();
+  };
+  const plain = async (a, done) => { // back to the app's own icon, or none
+    delete a.icon; delete a.pic; delete a.ship; const own = a.desk ? await bakeIcon(a.desk) : {};
+    if (!gone && !a.pic && !a.ship) { Object.assign(a, own); done(); }
+  };
+  const picture = (a, done) => h('input', { type: 'file', accept: 'image/*', onchange: async e => {
+    const f = e.target.files[0]; if (!f) return; const u = URL.createObjectURL(f);
+    try { const pic = await bakeSquare(u); if (gone) return; delete a.ship; a.icon = pic; a.pic = true; done(); } catch { toast('Could not use that picture', 'bad'); } finally { URL.revokeObjectURL(u); }
+  } }).click();
+  const dressRow = (a, tile) => {
+    const ship = h('input', { class: 'inp grow', placeholder: 'or ~ship’s sigil', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Ship', value: a.ship || '', oninput: e => { a.ship = e.target.value; a.tint = a.tint || F.accent; wear(a, done); } });
+    const col = h('input', { type: 'color', title: 'Sigil colour', value: a.tint || F.accent, oninput: e => { a.tint = e.target.value; if (a.ship) wear(a, done); } });
+    const off = h('button', { class: 'wb', title: 'Remove icon', onclick: () => { ship.value = ''; plain(a, done); } }, icon('x'));
+    const fit = () => { col.style.display = a.pic ? 'none' : ''; off.style.display = a.pic || a.ship ? '' : 'none'; };
+    const done = () => { tile.style.backgroundColor = a.color || '#26323e'; tile.style.backgroundImage = a.icon ? `url("${a.icon}")` : ''; if (a.pic) ship.value = ''; fit(); save(); };
+    fit(); return h('div', { class: 'vap vas' }, h('button', { class: 'btn', onclick: () => picture(a, done) }, icon('image'), 'Picture'), ship, col, off);
   };
   const appRow = (a, i) => {
     const look = { style: { backgroundColor: a.color || '#26323e', backgroundImage: a.icon ? `url("${a.icon}")` : null } };
-    const tile = a.desk ? h('span', { class: 'ai', ...look }) : h('button', { class: 'ai', title: 'Icon', 'aria-expanded': String(dress === a), ...look, onclick: () => { dress = dress === a ? null : a; draw(); const x = $('.vas .inp', side); if (x) x.focus(); } });
+    const tile = h('button', { class: 'ai', title: 'Icon', 'aria-expanded': String(dress === a), ...look, onclick: () => { dress = dress === a ? null : a; draw(); } });
     return [h('div', { class: 'vap' }, tile,
       h('input', { class: 'inp grow', value: a.title, 'aria-label': 'Name', oninput: e => { a.title = e.target.value || '?'; save(); } }), h('span', { class: 'mono faint ell', title: a.href }, a.href.replace(/^https?:\/\//, '')),
       h('button', { class: 'wb', title: 'Move up', disabled: !i, onclick: () => { F.apps.splice(i - 1, 0, F.apps.splice(i, 1)[0]); save(true); } }, '↑'), h('button', { class: 'wb', title: 'Remove', onclick: () => { F.apps.splice(i, 1); save(true); } }, icon('x'))),
-    dress === a ? h('div', { class: 'vap vas' }, h('input', { class: 'inp grow', placeholder: '~ship, for its sigil', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Ship', value: a.ship || '', oninput: e => { a.ship = e.target.value; a.tint = a.tint || F.accent; wear(a, tile); } }),
-      h('input', { type: 'color', title: 'Sigil colour', value: a.tint || F.accent, oninput: e => { a.tint = e.target.value; wear(a, tile); } })) : null];
+    dress === a ? dressRow(a, tile) : null];
   };
   /* up to four links, typed freely: only whole ones are saved */
   let ln = null;
-  const lnSave = () => { F.links = ln.map(x => readLink(x.kind, x.text)).filter(Boolean).map(l => ({ ...l, url: linkUrl(l) })); save(); };
+  const sigs = new Map(); // colour + ship -> its sigil, or null while it's drawn
+  const lnShip = x => { const q = '~' + x.text.trim().toLowerCase().replace(/^~/, ''); return isShip(q) ? q : null; };
+  const lnWhole = x => {
+    if (x.kind !== 'ship') { const l = readLink(x.kind, x.text); return l && { ...l, url: linkUrl(l) }; }
+    const who = lnShip(x), url = webUrl(x.at); if (!who || !url) return null;
+    const k = F.accent + who; if (!sigs.has(k)) { sigs.set(k, null); bakeSigil(F.accent, who).then(u => { if (u && !gone) { sigs.set(k, u); lnSave(); } }); }
+    if (sigs.get(k)) x.had = [who, sigs.get(k)]; // the last one stays up while a new colour is drawn
+    return { kind: 'ship', handle: who, url, icon: x.had && x.had[0] === who ? x.had[1] : null };
+  };
+  const lnRead = () => { if (!ln) for (const x of Array.isArray(F.links) ? F.links : []) if (x.kind === 'ship' && x.icon) sigs.set(F.accent + x.handle, x.icon);
+    ln = ln || (Array.isArray(F.links) ? F.links : []).slice(0, 4).map(x => x.kind === 'ship' ? { kind: 'ship', text: String(x.handle || '').replace(/^~/, ''), at: x.url } : LINKS[x.kind] ? { kind: x.kind, text: x.handle } : { kind: 'web', text: x.url }); };
+  const lnSave = () => { F.links = ln.map(lnWhole).filter(Boolean); save(); };
+  const lnKind = (x, k) => { // an address already typed moves along
+    if (k === 'ship' && x.kind === 'web') { x.at = x.text; x.text = ''; } else if (x.kind === 'ship') { x.text = k === 'web' ? x.at || '' : ''; }
+    x.kind = k;
+  };
   const linkRows = () => {
-    ln = ln || (Array.isArray(F.links) ? F.links : []).slice(0, 4).map(x => LINKS[x.kind] ? { kind: x.kind, text: x.handle } : { kind: 'web', text: x.url });
+    lnRead();
     return [ln.map((x, i) => {
-      const L = LINKS[x.kind], put = h('input', { class: 'inp', placeholder: L.pre ? 'you' : 'yoursite.com', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': L.name, value: x.text, oninput: e => { x.text = e.target.value; put.classList.remove('bad'); lnSave(); },
-        onchange: () => { const l = readLink(x.kind, x.text); put.classList.toggle('bad', !!x.text.trim() && !l); if (l && (l.kind !== x.kind || l.handle !== x.text)) { x.kind = l.kind; x.text = l.handle; lnSave(); draw(); } } });
-      return h('div', { class: 'row vlk' }, h('select', { class: 'inp', 'aria-label': 'Where', onchange: e => { x.kind = e.target.value; lnSave(); draw(); const s = $$('.vlk .inp:not(select)', side)[i]; if (s) s.focus(); } }, Object.entries(LINKS).map(([k, v]) => h('option', { value: k, selected: k === x.kind }, v.name))),
+      const L = LINKS[x.kind], put = h('input', { class: 'inp', placeholder: x.kind === 'ship' ? 'sampel-palnet' : L.pre ? 'you' : 'yoursite.com', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': L.name, value: x.text, oninput: e => { x.text = e.target.value; put.classList.remove('bad'); lnSave(); },
+        onchange: () => { if (x.kind === 'ship') { put.value = x.text = x.text.trim().replace(/^~/, ''); return put.classList.toggle('bad', !!x.text && !lnShip(x)); } const l = readLink(x.kind, x.text); put.classList.toggle('bad', !!x.text.trim() && !l); if (l && (l.kind !== x.kind || l.handle !== x.text)) { x.kind = l.kind; x.text = l.handle; lnSave(); draw(); } } });
+      const at = x.kind === 'ship' ? h('input', { class: 'inp grow', placeholder: 'its address, theirsite.com', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Address', value: x.at || '', oninput: e => { x.at = e.target.value; at.classList.remove('bad'); lnSave(); }, onchange: () => at.classList.toggle('bad', !!x.at.trim() && !webUrl(x.at)) }) : null;
+      return [h('div', { class: 'row vlk' }, h('select', { class: 'inp', 'aria-label': 'Where', onchange: e => { lnKind(x, e.target.value); lnSave(); draw(); const s = $$('.vlk .inp:not(select)', side)[i]; if (s) s.focus(); } }, Object.entries(LINKS).map(([k, v]) => h('option', { value: k, selected: k === x.kind }, v.name))),
         h('label', { class: 'vlh grow' }, L.pre ? h('span', null, L.pre) : null, put),
-        h('button', { class: 'wb', title: 'Move up', disabled: !i, onclick: () => { ln.splice(i - 1, 0, ln.splice(i, 1)[0]); lnSave(); draw(); } }, '↑'), h('button', { class: 'wb', title: 'Remove', onclick: () => { ln.splice(i, 1); lnSave(); draw(); } }, icon('x')));
+        h('button', { class: 'wb', title: 'Move up', disabled: !i, onclick: () => { ln.splice(i - 1, 0, ln.splice(i, 1)[0]); lnSave(); draw(); } }, '↑'), h('button', { class: 'wb', title: 'Remove', onclick: () => { ln.splice(i, 1); lnSave(); draw(); } }, icon('x'))), at ? h('div', { class: 'row vlu' }, at) : null];
     }), ln.length < 4 ? h('div', { class: 'row' }, h('button', { class: 'btn vladd', onclick: () => { ln.push({ kind: Object.keys(LINKS).find(k => !ln.some(x => x.kind === k)) || 'web', text: '' }); draw(); const all = $$('.vlk .inp:not(select)', side); all[all.length - 1].focus(); } }, icon('plus'), 'Link')) : null];
   };
   const addLink = () => {

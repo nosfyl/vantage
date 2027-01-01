@@ -1118,6 +1118,7 @@ body.mobile .acdx { width: 40px; height: 40px; }
 .vap .mono { max-width: 92px; font-size: 10px; }
 .vap button.ai { padding: 0; border: 0; }
 .vas { padding-left: 31px; }
+.vlu { padding-left: 31px; }
 .vmore { display: flex; flex-wrap: wrap; gap: 5px; }
 body.mobile .vsd { width: 100%; border: 0; }
 body.mobile .vpv { display: none; }
@@ -1203,7 +1204,7 @@ html.nomark #wallmark { display: none; }
 .vlh .inp { width: 100%; min-width: 0; }
 .vlh span { position: absolute; left: 9px; color: var(--acc); pointer-events: none; }
 .vlh span + .inp { padding-left: 21px; }
-.vlk .inp.bad { border-color: var(--bad); }
+.vlk .inp.bad, .vlu .inp.bad { border-color: var(--bad); }
 
 /* a channel you haven't joined */
 .mjoin { margin: auto; padding: 20px; max-width: 340px; text-align: center; display: grid; gap: 12px; justify-items: center; }

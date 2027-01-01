@@ -42,6 +42,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: .01em; overfl
 .links a:hover { color: var(--acc); }
 .links span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .links svg { flex: none; width: 15px; height: 15px; fill: currentColor; opacity: .75; }
+.links img { flex: none; width: 20px; height: 20px; border-radius: 23%; }
 .links svg.ln { fill: none; stroke: currentColor; stroke-width: 1.7; }
 .apps { display: flex; flex-wrap: wrap; gap: 6px 4px; padding: 16px 18px 20px; border-top: 1px solid var(--line); }
 .app { width: 108px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 4px 10px; border-radius: 14px; font-size: 12px; transition: background .15s; }
