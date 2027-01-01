@@ -44,7 +44,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: .01em; overfl
 .links svg { flex: none; width: 15px; height: 15px; fill: currentColor; opacity: .75; }
 .links img { flex: none; width: 20px; height: 20px; border-radius: 23%; }
 .links svg.ln { fill: none; stroke: currentColor; stroke-width: 1.7; }
-.apps { display: flex; flex-wrap: wrap; gap: 6px 4px; padding: 16px 18px 20px; border-top: 1px solid var(--line); }
+.apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); justify-items: center; gap: 6px 4px; padding: 16px 18px 20px; border-top: 1px solid var(--line); }
 .app { width: 108px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 4px 10px; border-radius: 14px; font-size: 12px; transition: background .15s; }
 .app:hover { background: var(--soft); }
 .app .t { max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 6px var(--bg); }
@@ -85,7 +85,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: .01em; overfl
   .wt { height: 42px; } .wt :is(button, a) { width: 42px; height: 40px; } .wt svg { width: 17px; height: 17px; }
   #home { padding: 14px 12px 24px; } .band { height: 92px; } .face { left: 20px; top: 40px; width: 100px; height: 100px; } .who { padding: 60px 20px 20px; }
   .links { gap: 4px 22px; } .links a { min-height: 34px; }
-  .apps { gap: 8px 0; padding: 12px 8px 16px; } .app { width: 25%; min-width: 80px; font-size: 11px; } .app .t { padding: 0; }
+  .apps { grid-template-columns: repeat(auto-fit, minmax(max(80px, 25%), 1fr)); gap: 8px 0; padding: 12px 8px 16px; } .app { width: 100%; max-width: 108px; font-size: 11px; } .app .t { padding: 0; }
   #bar { height: calc(50px + var(--sab)); } #bar button { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .win { animation: none; } .ic, .app { transition: none; } }
