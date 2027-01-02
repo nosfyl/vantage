@@ -68,6 +68,19 @@
   const sign = l => l.kind === 'ship' && pic(l.icon) ? h('img', { src: l.icon, alt: '' }) : mark(l.kind);
   const said = l => l.kind === 'ship' && typeof l.handle === 'string' && l.handle ? (l.handle.length > 28 ? l.handle.slice(0, 7) + '_' + l.handle.slice(-6) : l.handle) : MARKS[l.kind] && typeof l.handle === 'string' && l.handle ? MARKS[l.kind][1] + l.handle : l.url.replace(/^https?:\/\/(www\.)?|\/$/g, '');
 
+  /* addresses in what the owner wrote: with https://, or a bare one ending like a web address */
+  const URLS = /(?<![\w@.\/:-])(?:https?:\/\/[^\s<>"]+|(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|org|net|io|co|dev|app|xyz|me|info|biz|art|blog|page|site|online|live|tv|fm|gg|ai|network|earth|club|world|link|studio|us|uk|ca|eu|de|fr|nl|ch|au|nz|jp)(?![\w@-]|\.\w)(?:[\/?#:][^\s<>"]*)?)/gi;
+  function linked(s) {
+    const out = []; let i = 0;
+    for (const m of s.matchAll(URLS)) {
+      let u = m[0], t; // punctuation after it isn't part of it, nor is a bracket it didn't open
+      while ((t = u.replace(/[.,;:!?'"*_…”’]+$/, '').replace(/[)\]]$/, c => { const o = c === ')' ? '(' : '['; return u.split(o).length < u.split(c).length ? '' : c; })) !== u) u = t;
+      const href = /^https?:\/\//i.test(u) ? u : 'https://' + u; try { new URL(href); } catch { continue; }
+      out.push(s.slice(i, m.index), h('a', { href, target: '_blank', rel: 'noopener' }, u)); i = m.index + u.length;
+    }
+    return [...out, s.slice(i)];
+  }
+
   /* ---- the page ---- */
   const rgb = c => /^#[\da-f]{6}$/i.test(c) ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : [139, 233, 253];
   const lum = c => c.map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4).reduce((n, x, i) => n + x * [.2126, .7152, .0722][i], 0);
@@ -86,7 +99,7 @@
     const facts = str(D.rank) && h('div', { class: 'facts' }, h('span', {}, D.rank), str(D.sponsor) && h('span', {}, 'sponsor ' + D.sponsor));
     const band = h('div', { class: 'band' }, face && h('img', { src: face, alt: '' }));
     $('#home').replaceChildren(h('article', { class: 'card' + (face ? '' : ' bare') }, band, face && h('img', { class: 'face', src: face, alt: SHIP }),
-      h('div', { class: 'who' }, h('h1', {}, name), name !== SHIP && id, facts, str(D.status) && h('div', { class: 'status' }, D.status), str(D.about) && h('p', { class: 'say' }, D.about),
+      h('div', { class: 'who' }, h('h1', {}, name), name !== SHIP && id, facts, str(D.status) && h('div', { class: 'status' }, linked(D.status)), str(D.about) && h('p', { class: 'say' }, linked(D.about)),
         links.length ? h('div', { class: 'links' }, links.map(l => h('a', { href: l.url, target: '_blank', rel: 'me noopener', title: MARKS[l.kind] ? MARKS[l.kind][0] : l.url }, sign(l), h('span', {}, said(l))))) : null),
       D.apps.length ? h('div', { class: 'apps' }, D.apps.map(a => h('a', { class: 'app', href: a.href, title: a.title, ...(away(a.href) ? { target: '_blank', rel: 'noopener' } : { onclick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); open(a); } }) }, icon(a), h('span', { class: 't' }, a.title)))) : null));
     tick();

@@ -36,6 +36,8 @@ h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: .01em; overfl
 .ship.ok::after { content: " copied"; color: var(--dim); }
 .status { margin-top: 16px; color: var(--text); overflow-wrap: anywhere; }
 .say { margin: 10px 0 0; color: var(--text2); white-space: pre-line; overflow-wrap: anywhere; }
+.say a, .status a { color: var(--acc); text-decoration: underline; text-decoration-color: rgba(var(--acc-rgb), .4); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.say a:hover, .status a:hover { text-decoration-color: currentColor; }
 .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; color: var(--dim); font-size: 12px; }
 .links { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 18px; }
 .links a { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; color: var(--text); transition: color .15s; }
